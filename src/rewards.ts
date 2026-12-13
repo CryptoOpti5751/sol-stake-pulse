@@ -10,6 +10,7 @@ import {
   getSolFiatPricesOnDates,
   toIsoDateUtc,
 } from "./coingecko.js";
+import { formatErrorForLog } from "./secrets.js";
 import { DEFAULT_FIAT } from "./currency.js";
 import { formatSolAmount } from "./stakes.js";
 import { isValidSolanaAddress } from "./wallets.js";
@@ -539,8 +540,8 @@ async function fetchAuthorityRewards(
         { status: null, code: "timeout", cause: err },
       );
     }
-    const detailMsg = err instanceof Error ? err.message : String(err);
-    throw new VortexRewardsError(`Could not reach Vortex rewards API: ${detailMsg}`, {
+    console.error("Vortex rewards fetch failed:", formatErrorForLog(err));
+    throw new VortexRewardsError("Could not reach Vortex rewards API. Try again in a moment.", {
       status: null,
       code: "upstream",
       cause: err,
@@ -572,8 +573,8 @@ async function fetchAuthorityRewards(
         { status: null, code: "timeout", cause: err },
       );
     }
-    const detailMsg = err instanceof Error ? err.message : String(err);
-    throw new VortexRewardsError(`Failed while reading Vortex rewards stream: ${detailMsg}`, {
+    console.error("Vortex rewards stream failed:", formatErrorForLog(err));
+    throw new VortexRewardsError("Failed while reading Vortex rewards stream. Try again in a moment.", {
       status: null,
       code: "upstream",
       cause: err,
@@ -1095,9 +1096,9 @@ export async function buildRewardsCsv(
   try {
     input = createReadStream(detailPath, { encoding: "utf8" });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    console.error("Rewards CSV cache open failed:", formatErrorForLog(err));
     throw new VortexRewardsError(
-      `Rewards CSV cache is missing or unreadable. Run /rewards again, then tap Export CSV. (${detail})`,
+      "Rewards CSV cache is missing or unreadable. Run /rewards again, then tap Export CSV.",
       { status: null, code: "upstream", cause: err },
     );
   }
@@ -1134,9 +1135,9 @@ export async function buildRewardsCsv(
     if (err instanceof VortexRewardsError) {
       throw err;
     }
-    const detail = err instanceof Error ? err.message : String(err);
+    console.error("Rewards CSV cache read failed:", formatErrorForLog(err));
     throw new VortexRewardsError(
-      `Rewards CSV cache is missing or unreadable. Run /rewards again, then tap Export CSV. (${detail})`,
+      "Rewards CSV cache is missing or unreadable. Run /rewards again, then tap Export CSV.",
       { status: null, code: "upstream", cause: err },
     );
   }
@@ -1225,11 +1226,12 @@ export async function buildRewardsCsv(
     if (err instanceof VortexRewardsError) {
       throw err;
     }
-    const detail = err instanceof Error ? err.message : String(err);
-    throw new VortexRewardsError(
-      `Could not write rewards CSV: ${detail}`,
-      { status: null, code: "upstream", cause: err },
-    );
+    console.error("Rewards CSV write failed:", formatErrorForLog(err));
+    throw new VortexRewardsError("Could not write rewards CSV. Try again in a moment.", {
+      status: null,
+      code: "upstream",
+      cause: err,
+    });
   }
 
   return {

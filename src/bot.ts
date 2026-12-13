@@ -10,6 +10,7 @@ import {
   getSupportedVsCurrencies,
   isSupportedVsCurrency,
 } from "./coingecko.js";
+import { formatErrorForLog, formatErrorForUser } from "./secrets.js";
 import {
   clearUserCurrency,
   DEFAULT_FIAT,
@@ -264,8 +265,7 @@ async function loadStakesSessionSummaries(
   try {
     await writeStakesSessionCache(session.id, summaries, names);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    console.warn(`Could not persist stakes session cache: ${detail}`);
+    console.warn(`Could not persist stakes session cache: ${formatErrorForLog(err)}`);
   }
   return { summaries, names };
 }
@@ -412,6 +412,11 @@ function isTelegramMessageNotModified(err: unknown): boolean {
   return message.toLowerCase().includes("message is not modified");
 }
 
+/** Always sanitize before any Telegram reply / alert — never leak API keys. */
+function userError(err: unknown): string {
+  return formatErrorForUser(err);
+}
+
 /** One in-flight page turn per rewards session (avoids duplicate slow builds). */
 const rewardsPageInflight = new Set<string>();
 
@@ -537,8 +542,10 @@ async function solPriceBlock(vsCurrency: string): Promise<string> {
     const price = await getSolFiatPrice(vsCurrency);
     return formatSolFiatLine(price);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`CoinGecko Pro SOL/${vsCurrency.toUpperCase()} fetch failed:`, message);
+    console.error(
+      `CoinGecko Pro SOL/${vsCurrency.toUpperCase()} fetch failed:`,
+      formatErrorForLog(err),
+    );
     return `Could not fetch SOL/${vsCurrency.toUpperCase()} from CoinGecko Pro right now. Try /price again in a moment.`;
   }
 }
@@ -633,8 +640,7 @@ export function createBot(token: string): Telegraf {
         const codes = await getSupportedVsCurrencies();
         await ctx.reply(formatCurrencyList(codes), { parse_mode: "HTML" });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error("CoinGecko supported_vs_currencies failed:", message);
+        console.error("CoinGecko supported_vs_currencies failed:", formatErrorForLog(err));
         await ctx.reply(
           "Could not fetch supported currencies from CoinGecko Pro right now. Try again in a moment.",
         );
@@ -671,9 +677,8 @@ export function createBot(token: string): Telegraf {
         { parse_mode: "HTML" },
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("Currency preference update failed:", message);
-      await ctx.reply(`Could not update currency preference: ${message}`);
+      console.error("Currency preference update failed:", formatErrorForLog(err));
+      await ctx.reply(`Could not update currency preference: ${userError(err)}`);
     }
   });
 
@@ -803,9 +808,8 @@ export function createBot(token: string): Telegraf {
         { parse_mode: "HTML" },
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("Summary failed:", message);
-      await ctx.reply(`Could not build summary right now: ${message}`);
+      console.error("Summary failed:", formatErrorForLog(err));
+      await ctx.reply(`Could not build summary right now: ${userError(err)}`);
     }
   });
 
@@ -832,13 +836,8 @@ export function createBot(token: string): Telegraf {
       const aggregates = aggregateValidators(summaries, names);
       await ctx.reply(formatValidatorsReport(aggregates));
     } catch (err) {
-      const message =
-        err instanceof StakeRpcError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      console.error("Validators report failed:", message);
+      const message = userError(err);
+      console.error("Validators report failed:", formatErrorForLog(err));
       await ctx.reply(
         err instanceof StakeRpcError
           ? message
@@ -852,9 +851,8 @@ export function createBot(token: string): Telegraf {
       const timing = await fetchLiveEpochTiming();
       await ctx.reply(formatEpochStatus(timing));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("Epoch status failed:", message);
-      await ctx.reply(`Could not read epoch info right now: ${message}`);
+      console.error("Epoch status failed:", formatErrorForLog(err));
+      await ctx.reply(`Could not read epoch info right now: ${userError(err)}`);
     }
   });
 
@@ -915,13 +913,8 @@ export function createBot(token: string): Telegraf {
         reply_markup: stakesInlineKeyboard(session.id, reportOptions),
       });
     } catch (err) {
-      const message =
-        err instanceof StakeRpcError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      console.error("Stake discovery failed:", message);
+      const message = userError(err);
+      console.error("Stake discovery failed:", formatErrorForLog(err));
       await ctx.reply(
         err instanceof StakeRpcError
           ? message
@@ -974,9 +967,8 @@ export function createBot(token: string): Telegraf {
           caption: `Stakes CSV · ${csv.rowCount.toLocaleString("en-US")} rows`,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error("Stakes CSV failed:", message);
-        await ctx.reply(`Could not export stakes CSV: ${message}`);
+        console.error("Stakes CSV failed:", formatErrorForLog(err));
+        await ctx.reply(`Could not export stakes CSV: ${userError(err)}`);
       }
       return;
     }
@@ -1041,10 +1033,9 @@ export function createBot(token: string): Telegraf {
         }
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("Stakes filter update failed:", message);
+      console.error("Stakes filter update failed:", formatErrorForLog(err));
       await ctx.answerCbQuery("Update failed");
-      await ctx.reply(`Could not update stakes view: ${message}`);
+      await ctx.reply(`Could not update stakes view: ${userError(err)}`);
     }
   });
 
@@ -1124,13 +1115,8 @@ export function createBot(token: string): Telegraf {
       if (reservedSessionId) {
         await deleteRewardsSession(reservedSessionId).catch(() => undefined);
       }
-      const message =
-        err instanceof VortexRewardsError || err instanceof StakeRpcError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      console.error("Rewards report failed:", message);
+      const message = userError(err);
+      console.error("Rewards report failed:", formatErrorForLog(err));
       await ctx.reply(
         err instanceof VortexRewardsError || err instanceof StakeRpcError
           ? message
@@ -1206,13 +1192,8 @@ export function createBot(token: string): Telegraf {
       if (isTelegramMessageNotModified(err)) {
         return;
       }
-      const message =
-        err instanceof VortexRewardsError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      console.error("Rewards page callback failed:", message);
+      const message = userError(err);
+      console.error("Rewards page callback failed:", formatErrorForLog(err));
       try {
         await ctx.answerCbQuery("Could not load that page.", { show_alert: true });
       } catch {
@@ -1271,13 +1252,8 @@ export function createBot(token: string): Telegraf {
         },
       );
     } catch (err) {
-      const message =
-        err instanceof VortexRewardsError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      console.error("Rewards CSV export failed:", message);
+      const message = userError(err);
+      console.error("Rewards CSV export failed:", formatErrorForLog(err));
       try {
         await ctx.answerCbQuery(message.slice(0, 180), { show_alert: true });
       } catch {
@@ -1862,9 +1838,8 @@ export function createBot(token: string): Telegraf {
         ].join("\n"),
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error("Forget/wipe failed:", message);
-      await ctx.reply(`Could not wipe your data right now: ${message}`);
+      console.error("Forget/wipe failed:", formatErrorForLog(err));
+      await ctx.reply(`Could not wipe your data right now: ${userError(err)}`);
     }
   });
 
@@ -2068,7 +2043,7 @@ export function createBot(token: string): Telegraf {
       }
       // Callback may be on a photo/document message; fall back to a new reply.
       console.warn(
-        `Help guide edit failed; replying instead: ${err instanceof Error ? err.message : String(err)}`,
+        `Help guide edit failed; replying instead: ${formatErrorForLog(err)}`,
       );
       await ctx.answerCbQuery();
       if (parsed === "menu") {

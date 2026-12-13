@@ -145,6 +145,8 @@ Wherever Vortex rewards history is shown (`/rewards`), or Vortex validator names
 
 Wherever Solana JSON-RPC results are shown (`/stakes`, `/validators`, `/epoch`, reward notifications), the bot attributes: **[RPC by Helius](https://www.helius.dev/)**. Brand kit: https://www.helius.dev/brand
 
+Secrets (`TELEGRAM_BOT_TOKEN`, `COINGECKO_API_KEY`, Helius `api-key` in `SOLANA_RPC_URL`) stay in env vars only. Telegram error replies and server logs redact those values so bot users (and shared log screenshots) never see live keys.
+
 ## How Solana / Helius RPC is used
 
 - Production `SOLANA_RPC_URL` is a **[Helius](https://www.helius.dev/)** mainnet JSON-RPC endpoint (`https://mainnet.helius-rpc.com/?api-key=…`). The public Solana RPC remains only a local/dev fallback when the env var is unset.
@@ -185,6 +187,7 @@ src/
   validators.ts     # Vortex validator directory names + fuzzy name match
   coingecko.ts      # Pro SOL fiat helpers (current + historical + supported list)
   attribution.ts    # CoinGecko + Vortex + Helius user-facing attribution helpers
+  secrets.ts        # redact API keys from Telegram errors + shared logs
   config.ts         # env loading
 docs/
   validator-name-filter-plan.md  # /stakes validator: name matching notes
