@@ -15,7 +15,8 @@
     "test:open-features": "tsx scripts/check-open-features.ts",
     "test:stakes-session-cache": "tsx scripts/check-stakes-session-cache.ts",
     "test:stakes-closed": "tsx scripts/check-stakes-closed.ts",
-    "test:forget": "tsx scripts/check-forget.ts"
+    "test:forget": "tsx scripts/check-forget.ts",
+    "test:filter-prompt-ttl": "tsx scripts/check-filter-prompt-ttl.ts"
   },
   "engines": {
     "node": ">=20"

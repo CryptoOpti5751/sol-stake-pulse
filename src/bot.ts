@@ -474,15 +474,58 @@ function userError(err: unknown): string {
 /** One in-flight page turn per rewards session (avoids duplicate slow builds). */
 const rewardsPageInflight = new Set<string>();
 
-type PendingRewardsFilterPrompt = {
+export type PendingRewardsFilterPrompt = {
   sessionId: string;
   kind: "date" | "epoch" | "sol";
   step: "from" | "to";
   fromRaw?: string;
+  /** Wall-clock ms when this prompt was last armed (FROM start or FROM→TO advance). */
+  createdAt: number;
 };
+
+/** Abandoned filter prompts expire so later chat text is not treated as filter input. */
+export const PENDING_REWARDS_FILTER_PROMPT_TTL_MS = 30 * 60 * 1000;
 
 /** In-memory prompts while setting from/to filter ranges via chat. */
 const pendingRewardsFilterPrompt = new Map<number, PendingRewardsFilterPrompt>();
+
+/** Pure TTL check — exported for unit tests. */
+export function isPendingRewardsFilterPromptExpired(
+  prompt: Pick<PendingRewardsFilterPrompt, "createdAt">,
+  nowMs: number = Date.now(),
+): boolean {
+  return nowMs - prompt.createdAt > PENDING_REWARDS_FILTER_PROMPT_TTL_MS;
+}
+
+/**
+ * Return the active prompt, or `null` if missing/expired (expired entries are deleted).
+ * When `expired` is true, a stale entry was cleared and the caller should tell the user.
+ */
+function takePendingRewardsFilterPrompt(
+  userId: number,
+  nowMs: number = Date.now(),
+): { prompt: PendingRewardsFilterPrompt; expired: false } | { prompt: null; expired: boolean } {
+  const pending = pendingRewardsFilterPrompt.get(userId);
+  if (!pending) {
+    return { prompt: null, expired: false };
+  }
+  if (isPendingRewardsFilterPromptExpired(pending, nowMs)) {
+    pendingRewardsFilterPrompt.delete(userId);
+    return { prompt: null, expired: true };
+  }
+  return { prompt: pending, expired: false };
+}
+
+function setPendingRewardsFilterPrompt(
+  userId: number,
+  prompt: Omit<PendingRewardsFilterPrompt, "createdAt"> & { createdAt?: number },
+  nowMs: number = Date.now(),
+): void {
+  pendingRewardsFilterPrompt.set(userId, {
+    ...prompt,
+    createdAt: prompt.createdAt ?? nowMs,
+  });
+}
 
 const EXPAND_EPOCHS_PER_PICKER_PAGE = 12;
 
@@ -1443,7 +1486,7 @@ export function createBot(token: string): Telegraf {
 
     if (action === "d" || action === "e" || action === "s") {
       const kind = action === "d" ? "date" : action === "e" ? "epoch" : "sol";
-      pendingRewardsFilterPrompt.set(userId, { sessionId, kind, step: "from" });
+      setPendingRewardsFilterPrompt(userId, { sessionId, kind, step: "from" });
       await ctx.answerCbQuery("Send the from value in chat");
       const examples =
         kind === "date"
@@ -1452,7 +1495,13 @@ export function createBot(token: string): Telegraf {
             ? "integer epoch (example 900). Send - to leave blank."
             : "SOL amount (example 0.01). Send - to leave blank.";
       await ctx.reply(
-        `Filters · ${kind} range\nSend FROM value now.\n${examples}\nOr /cancel to abort.`,
+        [
+          `Filters · ${kind} range`,
+          "Send FROM value now.",
+          examples,
+          "Or /cancel to abort.",
+          "(Prompt expires after 30 minutes of inactivity.)",
+        ].join("\n"),
       );
       return;
     }
@@ -1705,11 +1754,13 @@ export function createBot(token: string): Telegraf {
     if (userId === null) {
       return;
     }
-    if (pendingRewardsFilterPrompt.has(userId)) {
+    const taken = takePendingRewardsFilterPrompt(userId);
+    if (taken.prompt) {
       pendingRewardsFilterPrompt.delete(userId);
       await ctx.reply("Cancelled the filter prompt.");
       return;
     }
+    // Expired entries were already cleared by takePendingRewardsFilterPrompt.
     await ctx.reply("Nothing to cancel.");
   });
 
@@ -1718,7 +1769,19 @@ export function createBot(token: string): Telegraf {
     if (userId === null) {
       return nextMiddleware();
     }
-    const pending = pendingRewardsFilterPrompt.get(userId);
+    const taken = takePendingRewardsFilterPrompt(userId);
+    const text = ctx.message.text.trim();
+    if (taken.expired) {
+      // Do not swallow slash-commands; only nudge on plain chat text.
+      if (!text.startsWith("/")) {
+        await ctx.reply(
+          "Filter prompt timed out after 30 minutes. Open Filters again from /rewards.",
+        );
+        return;
+      }
+      return nextMiddleware();
+    }
+    const pending = taken.prompt;
     if (!pending) {
       return nextMiddleware();
     }
@@ -1727,7 +1790,6 @@ export function createBot(token: string): Telegraf {
       return nextMiddleware();
     }
 
-    const text = ctx.message.text.trim();
     if (text.startsWith("/")) {
       return nextMiddleware();
     }
@@ -1756,8 +1818,10 @@ export function createBot(token: string): Telegraf {
           return;
         }
       }
-      pendingRewardsFilterPrompt.set(userId, {
-        ...pending,
+      // Refresh TTL when advancing FROM → TO so a slow two-step flow still fits.
+      setPendingRewardsFilterPrompt(userId, {
+        sessionId: pending.sessionId,
+        kind: pending.kind,
         step: "to",
         fromRaw: clearToken ? undefined : text,
       });
