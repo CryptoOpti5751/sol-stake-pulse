@@ -2,13 +2,15 @@
 
 Telegram bot that tracks **Solana native staking rewards** for one or more wallets. Built for the [Long Tail](https://superteam.fun/earn/hackathon/long-tail) hackathon (Consumer Apps track) by CoinGecko API × Superteam.
 
-> **Status:** `/start` and `/price` show live SOL quotes from CoinGecko Pro in each user’s preferred fiat (default USD). Per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime inflation reports (Vortex, incl. inactive/closed stake accounts), and background `/notify` alerts for new epoch rewards and stake activate/deactivate are live.
+**Try it:** [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) (private DM) · [GitHub](https://github.com/CryptoOpti5751/sol-stake-pulse-bot)
+
+Live SOL quotes from CoinGecko Pro (preferred fiat, default USD), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
 
 ## Setup
 
 1. **Node.js 20+**
 2. Create a Telegram bot with [@BotFather](https://t.me/BotFather) and copy the token.
-3. Claim a CoinGecko Analyst / Pro key via the [Long Tail access form](https://tally.so/r/4arjxO) (requires a Superteam Earn profile).
+3. Set a **CoinGecko Pro / Analyst** key (`x-cg-pro-api-key`). Demo / public keys will not work. Hackathon builders who already claimed a key can keep using it; otherwise use your own Pro/Analyst key.
 4. Clone and install:
 
 ```bash
@@ -26,10 +28,10 @@ cp env.example .env
 | Variable | Required | Description |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | yes | BotFather token |
-| `COINGECKO_API_KEY` | yes | CoinGecko Pro / Analyst key (`x-cg-pro-api-key`) |
-| `SOLANA_RPC_URL` | yes (prod) | [Helius](https://www.helius.dev/) Solana JSON-RPC URL for stake discovery, epoch timing, and notification polls (e.g. `https://mainnet.helius-rpc.com/?api-key=…`). Local fallback if unset: public `https://api.mainnet-beta.solana.com` |
-| `WALLET_DATA_DIR` | no | Directory for `wallets.json`, `notifications.json`, `currency.json`, and rewards session cache (default `./data`) |
-| `NOTIFY_POLL_INTERVAL_MS` | no | Background notification poll interval in ms (default `60000` = 1 minute) |
+| `COINGECKO_API_KEY` | yes | CoinGecko Pro / Analyst key |
+| `SOLANA_RPC_URL` | no locally; yes in prod | Leave **unset** locally to use public `https://api.mainnet-beta.solana.com`. Do not leave a placeholder `YOUR_HELIUS_API_KEY` in place — a fake URL skips the fallback. Production: real [Helius](https://www.helius.dev/) URL (`https://mainnet.helius-rpc.com/?api-key=…`) |
+| `WALLET_DATA_DIR` | no | JSON stores and session caches (default `./data`) |
+| `NOTIFY_POLL_INTERVAL_MS` | no | Notification poll interval in ms (default `60000`) |
 
 ## Run
 
@@ -42,93 +44,56 @@ npm run build
 npm start
 ```
 
-Open the bot in Telegram and send `/start` or `/price`. You should see the current SOL quote (USD by default) with CoinGecko attribution. Change fiat with `/currency eur`.
+Open **the bot you created with BotFather** in Telegram and send `/start` or `/price`. You should see the current SOL quote (USD by default) with CoinGecko attribution. Change fiat with `/currency eur`.
 
-## Public testing (Railway + Telegram)
+To try the hosted instance instead, use [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) — not the BotFather bot you just made.
 
-The bot is safe to share widely (e.g. an X post) as long as deploy secrets stay in Railway env vars and user data is persisted on a volume.
-
-### Per-user privacy (already in code)
-
-- Tracked wallets, fiat preference, and `/notify` state are keyed by Telegram user id.
-- User A cannot list or manage user B’s wallets through bot commands.
-- Wallet/staking commands (`/addwallet`, `/wallets`, `/stakes`, `/rewards`, `/notify`, `/currency`, rewards buttons) only work in a **private DM**. Groups get a short redirect so addresses are not echoed in shared chats.
-- Solana addresses are still public on-chain; privacy here means other bot users (and group members) do not see your tracked list.
-
-### Railway checklist before posting the bot link
-
-1. Set `TELEGRAM_BOT_TOKEN`, `COINGECKO_API_KEY`, and `SOLANA_RPC_URL` (Helius mainnet URL with `api-key`) as Railway variables (never commit `.env`).
-2. Attach a **persistent volume** and set `WALLET_DATA_DIR` to the mount path (for example `/data`). Without this, redeploys wipe everyone’s `wallets.json` / notify state.
-3. Confirm `SOLANA_RPC_URL` is your Helius endpoint (`https://mainnet.helius-rpc.com/?api-key=…`) so stake discovery and `/notify` polls are not stuck on the rate-limited public mainnet RPC.
-4. Redeploy so the DM-only privacy build is live, then smoke-test: private `/addwallet` works; the same command in a group is refused.
-5. Share only the Telegram bot link (`https://t.me/SolStakePulseBot`). Ask followers to open a **private chat** and run `/start` — never paste seed phrases or private keys.
-
-### Suggested tester instructions
-
-```text
-Try SolStakePulseBot (private DM only):
-1. Open https://t.me/SolStakePulseBot
-2. /start
-3. /addwallet <your_solana_address>
-4. /stakes · /rewards · /notify on
-Do not share seed phrases. Each Telegram account has its own wallet list.
-```
+Wallet and staking commands (`/addwallet`, `/removewallet`, `/wallets`, `/currency`, `/summary`, `/validators`, `/stakes`, `/rewards`, `/notify`, `/forget`, and their buttons) only work in a **private DM**. `/start`, `/price`, `/guide`, `/help`, and `/epoch` work in groups.
 
 ## Commands
 
 | Command | Behavior |
 | --- | --- |
 | `/start` | Getting-started walkthrough (4 steps) + live SOL price + topic buttons |
-| `/guide` | Same getting-started walkthrough as `/start` (without the price block) |
-| `/help` | Topic menu (Getting started, Wallets, Stakes, Rewards, Alerts, …) + full grouped command list |
+| `/guide` | Same walkthrough as `/start` without the price block |
+| `/help` | Topic menu + full grouped command list |
 | `/price` | Live SOL price from CoinGecko Pro in your fiat |
 | `/currency` | Show preferred fiat (default USD) |
-| `/currency list` | List CoinGecko Pro `/simple/supported_vs_currencies` |
+| `/currency list` | List CoinGecko-supported vs currencies |
 | `/currency <code>` | Persist preferred fiat for this Telegram user |
-| `/addwallet <solana_address>` | Validate base58 pubkey and store for this Telegram user |
-| `/removewallet <solana_address>` | Remove a tracked wallet for this Telegram user |
-| `/wallets` | List wallets tracked for this Telegram user |
-| `/summary` | Snapshot: wallets, total stake, fiat, notify on/off, last reward epoch checked |
-| `/validators` | Aggregated validators you stake to (Vortex name + SOL + account count) |
-| `/epoch` | Current Solana epoch, progress, and approximate ETA to the next epoch |
-| `/stakes [solana_address] [options]` | Discover stake accounts; Vortex names on rows; inline state/sort filters (incl. **Closed / historical**) + **Export CSV**. Options: `state:<active\|activating\|deactivating\|inactive\|closed>` (`closed` / `historical` = withdrawn accounts from Vortex history), `validator:<text>` (name with light typo tolerance, or vote address), `sort:<highest\|lowest\|validator\|validator_desc>` (validator sorts by display name). `/stakes help` prints the full guide |
-| `/rewards [solana_address]` | Lifetime inflation rewards (incl. inactive/closed stake accounts) with SOL + fiat then/now; **Filters**, **Expand epoch**, **Show older/newer**, **Export CSV** |
+| `/addwallet <solana_address>` | Validate base58 pubkey and store for this user |
+| `/removewallet <solana_address>` | Stop tracking a wallet |
+| `/wallets` | List this user’s tracked wallets |
+| `/summary` | Wallets, total stake, fiat, notify on/off, last reward epoch |
+| `/validators` | Validators you stake to (Vortex name + SOL + account count) |
+| `/epoch` | Current Solana epoch, progress, ETA to next |
+| `/stakes [solana_address] [options]` | Discover stake accounts; filters, sort, **Closed / historical**, **Export CSV**. See bullets below or `/stakes help` |
+| `/rewards [solana_address]` | Lifetime inflation rewards with SOL + fiat then/now; filters, expand epoch, paging, **Export CSV** |
 | `/notify [on\|off\|status]` | Enable, disable, or show staking notification status |
-| `/notify quiet <start> <end>` | UTC quiet hours that suppress Telegram alerts (state still updates); `/notify quiet off` |
-| `/notify alerts …` | Show or toggle alert types: `reward`, `activated`, `deactivated`, `withdrawable`, `withdrawn` |
-| `/forget` | Explain wipe; `/forget confirm` deletes this Telegram user’s wallets, fiat prefs, notify state, and short-lived sessions |
+| `/notify quiet <start> <end>` | UTC quiet hours (state still updates); `/notify quiet off` |
+| `/notify alerts …` | Toggle `reward`, `activated`, `deactivated`, `withdrawable`, `withdrawn` |
+| `/forget` | Explain wipe; `/forget confirm` deletes this user’s stored data |
 | `/cancel` | Cancel an in-progress `/rewards` filter prompt |
 
-Telegram’s `/` menu is registered on launch via `setMyCommands`.
+Telegram’s `/` menu is registered on launch via `setMyCommands`. Per-user JSON lives under `WALLET_DATA_DIR` (default `./data`, gitignored).
 
-Wallet state is stored in `data/wallets.json` (gitignored), keyed by Telegram user id. Notification prefs and last-seen stake/reward state live in `data/notifications.json`. Fiat preference lives in `data/currency.json`. Rewards paging/CSV sessions live in `data/rewards-sessions.json` with detail caches in `data/rewards-cache/` (same directory; default USD when unset).
+### `/stakes`
 
-`/stakes` queries the configured **Helius** Solana JSON-RPC (`SOLANA_RPC_URL`) with `@solana/web3.js`, aggregates account counts and SOL balances per wallet by state (`active`, `activating`, `deactivating`, `inactive`), lists up to 12 account rows per wallet with Vortex validator display names when known (`Name (shortVote)`), and returns a clear error if the RPC call fails.
+- Discovers stake accounts (staker or withdrawer) via `SOLANA_RPC_URL` (`@solana/web3.js`); up to 12 rows per wallet with Vortex validator names.
+- Inline buttons: state filters (incl. **Closed / historical** from Vortex), sort, **Export CSV**.
+- Examples: `/stakes` · `/stakes state:active sort:highest` · `/stakes state:closed` · `/stakes validator:Jito sort:validator` · `/stakes help`
 
-### `/stakes` filter + sort examples
+### `/rewards`
 
-- Backward-compatible default (all tracked wallets):  
-  `/stakes`
-- Single wallet (backward-compatible):  
-  `/stakes <solana_address>`
-- Active stake only, highest stake first:  
-  `/stakes state:active sort:highest`
-- Closed / historical (withdrawn) stakes only:  
-  `/stakes state:closed`
-- Inactive + deactivating stakes only, lowest stake first:  
-  `/stakes state:inactive,deactivating sort:lowest`
-- Validator filter by **display name** (Vortex) or vote-address substring, A→Z by validator:  
-  `/stakes validator:Jito sort:validator`
-- Same filter with a vote-address fragment:  
-  `/stakes validator:5oW3 sort:validator`
-- Single wallet + validator filter + validator Z→A:  
-  `/stakes <solana_address> validator:vote sort:validator_desc`
-- Full option guide in chat:  
-  `/stakes help`
+- Lifetime authority rewards from free [Vortex](https://api.vx.tools/llms.txt) (`/stake/authority/rewards`, withdrawer then staker). Includes inactive/closed accounts. No Vortex API key.
+- Statement layout: lifetime SOL, then date-first epochs with **was / now** fiat from CoinGecko Pro.
+- Buttons: **Show older/newer** (~15 epochs), **Filters**, **Expand epoch**, **Export CSV**.
 
-`/rewards` pulls **lifetime** authority rewards from the free [Vortex](https://api.vx.tools/llms.txt) API (`/stake/authority/rewards`, role `withdrawer`, falling back to `staker`). That stream includes stake accounts that are now inactive or closed. The bot aggregates every epoch’s SOL and shows a **statement-style** report: bold lifetime SOL total, then date-first epoch entries (`Mar 4, 2026 · epoch N`, `+SOL`, quieter was/now fiat) so new stakers can read it like a bank receipt. When more epochs exist, an inline **Show older** button pages backward in ~15-epoch batches (**Show newer** walks back toward the latest). **Filters** supports from→to ranges for date, epoch, and SOL earned, plus wallet and validator pickers (from the session’s Vortex history); the statement shows filtered totals and keeps the unfiltered lifetime SOL noted when filters are on. **Expand epoch** opens a picker for epochs in the (filtered) history and replies with validator name, truncated wallet, and stake accounts for that epoch—kept off the main list to avoid phone clutter. **Export CSV** always appears and sends a beginner-friendly Telegram document of the full history (newest epoch first): `Epoch`, `Date`, `Staking Reward`, `Reward value when earned (FIAT)`, `Reward value now (FIAT)`, `Wallet Address`, `Stake Account Address`, `Validator Name`, `Stake State`, and `Active stake (SOL)` (Vortex effective stake, else delegated). Fiat reward values use the user’s `/currency` CoinGecko vs-code (reward SOL × spot). Paging/filters/CSV use short opaque callback tokens with a server-side session under `data/rewards-sessions.json` (detail cache in `data/rewards-cache/`). Every fiat figure is still from CoinGecko Pro. No Vortex API key is required.
+### `/notify`
 
-`/notify on` starts a background poll of your saved wallets. The first poll baselines steady `active` stakes (and old inactive ones) silently, but still sends a one-shot catch-up for in-flight `activating` / `deactivating` stakes and for stakes that just finished cooldown this epoch; later polls Telegram you for new epoch inflation rewards (SOL + CoinGecko fiat now), stake activate/deactivate, a dedicated **Ready to withdraw** alert when cooldown finishes, and a **Stake withdrawn** confirmation after the account is closed. Alerts use a compact HTML card layout (emoji title, amount + validator first, monospace wallet / staking account ids). Activate and deactivate alerts include the validator display name (from Vortex when known, else the short vote address). Activate alerts also include wait info while `activating` (epochs remaining until active, plus an approximate hours/minutes ETA from live slot timing). Deactivate alerts lead with wallet-style remaining cooldown (`Withdrawable in ~N hours`) while cooling; same-epoch undelegate (inactive on-chain) still follows that countdown for alerts so they match wallet UIs, and **Ready to withdraw** waits until the deactivation epoch has actually ended. Ready-to-withdraw alerts are scheduled near the estimated epoch boundary (not only on the next poll) so withdrawing quickly after cooldown does not skip the notice.
+- `/notify on` polls saved wallets. First poll baselines steady stakes; later polls send epoch inflation rewards (SOL + CoinGecko fiat now), activate/deactivate, **Ready to withdraw**, and **Stake withdrawn**.
+- Quiet hours suppress Telegram sends (state still updates). Toggle alert types with `/notify alerts`.
+- Activate/deactivate cards include validator name and wait ETAs from live slot timing.
 
 ## How Coingecko API is used
 
@@ -162,53 +127,50 @@ Secrets (`TELEGRAM_BOT_TOKEN`, `COINGECKO_API_KEY`, Helius `api-key` in `SOLANA_
 
 Bot avatar / logo (also used for Telegram BotFather `/setuserpic`):
 
-![SolStakePulseBot logo](assets/logo.png)
+<img src="assets/logo.png" alt="SolStakePulseBot logo" width="160" />
 
 ## Screenshots
 
-**Start — live SOL price (CoinGecko)**  
-![Start screen with CoinGecko SOL price](assets/screenshot-start.png)
+**Start — live SOL price (CoinGecko)**
 
-**Rewards — lifetime statement with fiat then/now**  
-![Lifetime rewards with was/now fiat](assets/screenshot-rewards.png)
+<img src="assets/screenshot-start.png" alt="Start screen with CoinGecko SOL price" width="360" />
 
-**Stakes — native Solana stake discovery**  
-![Stake summary across wallets](assets/screenshot-stakes.png)
+**Rewards — lifetime statement with fiat then/now**
 
-**Notify — epoch reward alert**  
-![Epoch rewards notification with CoinGecko fiat](assets/screenshot-notify.png)
+<img src="assets/screenshot-rewards.png" alt="Lifetime rewards with was/now fiat" width="360" />
+
+**Stakes — native Solana stake discovery**
+
+<img src="assets/screenshot-stakes.png" alt="Stake summary across wallets" width="360" />
+
+**Notify — epoch reward alert**
+
+<img src="assets/screenshot-notify.png" alt="Epoch rewards notification with CoinGecko fiat" width="360" />
+
+## Deploy (Railway)
+
+The hosted bot is safe to share as long as secrets stay in Railway env vars and user data is on a volume. Tracked wallets, fiat, and notify state are keyed by Telegram user id.
+
+1. Set `TELEGRAM_BOT_TOKEN`, `COINGECKO_API_KEY`, and a real `SOLANA_RPC_URL` (Helius mainnet URL with `api-key`).
+2. Attach a **persistent volume** and set `WALLET_DATA_DIR` to the mount path (for example `/data`).
+3. Smoke-test: private `/addwallet` works; the same command in a group is refused.
+4. Share only [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot). Testers should use a **private chat** and never paste seed phrases.
+
+```text
+Try SolStakePulseBot (private DM only):
+1. Open https://t.me/SolStakePulseBot
+2. /start
+3. /addwallet <your_solana_address>
+4. /stakes · /rewards · /notify on
+```
 
 ## Project layout
 
 ```
-assets/
-  logo.png               # bot avatar / brand mark
-  screenshot-start.png   # /start + live SOL fiat (CoinGecko)
-  screenshot-rewards.png # /rewards lifetime statement (fiat then/now)
-  screenshot-stakes.png  # /stakes multi-wallet discovery
-  screenshot-notify.png  # epoch reward notification alert
-src/
-  index.ts          # entrypoint, setMyCommands, graceful shutdown, notification poller
-  bot.ts            # Telegraf handlers + BOT_COMMANDS /stakes help
-  help-guide.ts     # Getting-started + topic /help HTML + inline keyboards
-  privacy.ts        # private-DM guard for wallet/staking commands
-  wallets.ts        # per-user wallet JSON store + pubkey validation
-  currency.ts       # per-user fiat preference JSON store (default usd)
-  stakes.ts         # Solana stake account discovery + formatting + CSV/keyboard
-  stakes-history.ts # Vortex closed/historical stake account discovery
-  stakes-session.ts # short-lived /stakes filter + CSV session JSON store
-  rewards.ts         # lifetime Vortex rewards report + CSV (CoinGecko fiat on shown pages)
-  rewards-session.ts # short-lived /rewards paging + filters + CSV session JSON store
-  rewards-query.ts   # filter/expand helpers over Vortex detail JSONL
-  notifications.ts  # notify prefs (quiet hours / alert types), epoch timing, poller
-  validators.ts     # Vortex validator directory names + fuzzy name match
-  coingecko.ts      # Pro SOL fiat helpers (current + historical + supported list)
-  attribution.ts    # CoinGecko + Vortex + Helius user-facing attribution helpers
-  secrets.ts        # redact API keys from Telegram errors + shared logs
-  config.ts         # env loading
-docs/
-  validator-name-filter-plan.md  # /stakes validator: name matching notes
-env.example
+assets/          # logo + README screenshots
+src/             # Telegraf bot, CoinGecko, Solana/Helius, Vortex, stores
+env.example      # required and optional env vars (no real keys)
+LICENSE          # MIT
 ```
 
 ## License
