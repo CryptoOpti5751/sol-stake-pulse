@@ -166,13 +166,27 @@ Bot avatar / logo (also used for Telegram BotFather `/setuserpic`):
 
 ## Screenshots
 
-Screenshots of `/start` and `/price` will be added once the live bot is demoed (KIT asks for 2–4 screenshots before submission).
+**Start — live SOL price (CoinGecko)**  
+![Start screen with CoinGecko SOL price](assets/screenshot-start.png)
+
+**Rewards — lifetime statement with fiat then/now**  
+![Lifetime rewards with was/now fiat](assets/screenshot-rewards.png)
+
+**Stakes — native Solana stake discovery**  
+![Stake summary across wallets](assets/screenshot-stakes.png)
+
+**Notify — epoch reward alert**  
+![Epoch rewards notification with CoinGecko fiat](assets/screenshot-notify.png)
 
 ## Project layout
 
 ```
 assets/
-  logo.png          # bot avatar / brand mark
+  logo.png               # bot avatar / brand mark
+  screenshot-start.png   # /start + live SOL fiat (CoinGecko)
+  screenshot-rewards.png # /rewards lifetime statement (fiat then/now)
+  screenshot-stakes.png  # /stakes multi-wallet discovery
+  screenshot-notify.png  # epoch reward notification alert
 src/
   index.ts          # entrypoint, setMyCommands, graceful shutdown, notification poller
   bot.ts            # Telegraf handlers + BOT_COMMANDS /stakes help
