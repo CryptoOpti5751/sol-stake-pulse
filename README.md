@@ -150,6 +150,12 @@ Wherever Vortex rewards history is shown (`/rewards`), or Vortex validator names
 - `/rewards` uses free Vortex `/stake/authority/rewards` (jsonl, lamports) for lifetime withdrawer/staker reward history, plus Vortex `/epoch` for epoch dates; CoinGecko Pro prices the displayed rows.
 - Background notifications still re-use stake discovery + RPC `getInflationReward` for newly completed epochs, comparing last-seen stake activation state to detect activate / deactivate / unstake. Activate wait ETAs use `activationEpoch` with the same slot-timing path; validator names on activate and deactivate alerts come from free Vortex `/validators` (cached; vote pubkey is remembered in notify snapshots so closed/withdrawn stakes can still be labeled). Deactivate wait ETAs use `deactivationEpoch` with live slot timing from `getEpochInfo` / `getEpochSchedule` / `getRecentPerformanceSamples`, phrased like wallets (`Withdrawable in ~N hours`). Same-epoch undelegate stays on the cooldown alert path until `currentEpoch > deactivationEpoch` so “Ready to withdraw” does not disagree with wallet countdowns.
 
+## Branding
+
+Bot avatar / logo (also used for Telegram BotFather `/setuserpic`):
+
+![SolStakePulseBot logo](assets/logo.png)
+
 ## Screenshots
 
 Screenshots of `/start` and `/price` will be added once the live bot is demoed (KIT asks for 2–4 screenshots before submission).
@@ -157,6 +163,8 @@ Screenshots of `/start` and `/price` will be added once the live bot is demoed (
 ## Project layout
 
 ```
+assets/
+  logo.png          # bot avatar / brand mark
 src/
   index.ts          # entrypoint, setMyCommands, graceful shutdown, notification poller
   bot.ts            # Telegraf handlers + BOT_COMMANDS /stakes help
