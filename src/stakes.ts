@@ -23,7 +23,13 @@ const WITHDRAWER_OFFSET = 44;
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 
-export type StakeActivationState = "active" | "activating" | "deactivating" | "inactive";
+export type StakeActivationState =
+  | "active"
+  | "activating"
+  | "deactivating"
+  | "inactive"
+  /** Closed/withdrawn historically — from Vortex history, not live RPC. */
+  | "closed";
 
 export type StakeAccountSummary = {
   pubkey: string;
@@ -85,11 +91,11 @@ function lamportsToSol(lamports: number): number {
 }
 
 function emptyCounts(): Record<StakeActivationState, number> {
-  return { active: 0, activating: 0, deactivating: 0, inactive: 0 };
+  return { active: 0, activating: 0, deactivating: 0, inactive: 0, closed: 0 };
 }
 
 function emptyBalances(): Record<StakeActivationState, number> {
-  return { active: 0, activating: 0, deactivating: 0, inactive: 0 };
+  return { active: 0, activating: 0, deactivating: 0, inactive: 0, closed: 0 };
 }
 
 /**
@@ -311,6 +317,7 @@ const STATE_ORDER: StakeActivationState[] = [
   "activating",
   "deactivating",
   "inactive",
+  "closed",
 ];
 
 /** Inline validator cell: `Name (AbCd…wXyZ)` when named, else short vote address. */
@@ -575,7 +582,13 @@ export function formatStakesReportWithOptions(
   }
 
   const body = `${headerLines.join("\n")}\n\n${walletBlocks.join("\n\n")}`;
+  const showsClosed =
+    Boolean(options.states?.includes("closed")) ||
+    filteredSummaries.some((summary) =>
+      summary.accounts.some((account) => account.state === "closed"),
+    );
   const creditVortex =
+    showsClosed ||
     (Boolean(options.validatorQuery) && Boolean(options.validatorMatchUsedVortex)) ||
     reportShowsVortexNames(filteredSummaries, names);
   const credits = [formatHeliusAttribution()];
@@ -731,6 +744,7 @@ export function stakesInlineKeyboard(sessionId: string, options: StakesReportOpt
         stateBtn("deactivating", "Deactivating"),
         stateBtn("inactive", "Inactive"),
       ],
+      [stateBtn("closed", "Closed / historical")],
       [
         sortBtn("stake_desc", "Highest"),
         sortBtn("stake_asc", "Lowest"),
@@ -745,5 +759,46 @@ export function stakesInlineKeyboard(sessionId: string, options: StakesReportOpt
       ],
       [{ text: "Help", callback_data: `sf:${sessionId}:help` }],
     ],
+  };
+}
+
+/** True when the report options request closed/historical accounts. */
+export function stakesOptionsNeedClosed(options: StakesReportOptions | null | undefined): boolean {
+  return Boolean(options?.states?.includes("closed"));
+}
+
+/** Append closed accounts onto an existing per-wallet summary (recomputes totals). */
+export function mergeClosedAccountsIntoSummary(
+  summary: WalletStakeSummary,
+  closedAccounts: readonly StakeAccountSummary[],
+): WalletStakeSummary {
+  if (closedAccounts.length === 0) {
+    return summary;
+  }
+  const byPubkey = new Map<string, StakeAccountSummary>();
+  for (const account of summary.accounts) {
+    byPubkey.set(account.pubkey, account);
+  }
+  for (const account of closedAccounts) {
+    if (!byPubkey.has(account.pubkey)) {
+      byPubkey.set(account.pubkey, account);
+    }
+  }
+  const accounts = [...byPubkey.values()].sort((a, b) => b.lamports - a.lamports);
+  const counts = emptyCounts();
+  const balancesSol = emptyBalances();
+  let totalLamports = 0;
+  for (const account of accounts) {
+    counts[account.state] += 1;
+    balancesSol[account.state] += account.sol;
+    totalLamports += account.lamports;
+  }
+  return {
+    wallet: summary.wallet,
+    accounts,
+    totalLamports,
+    totalSol: lamportsToSol(totalLamports),
+    counts,
+    balancesSol,
   };
 }
