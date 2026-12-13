@@ -106,9 +106,10 @@ export function formatHelpTopicHtml(topic: HelpTopicId): string {
         "",
         "<b>Useful options</b>",
         `<code>/stakes state:active sort:highest</code>`,
+        `<code>/stakes state:closed</code>`,
         `<code>/stakes validator:Jito sort:validator</code>`,
         "",
-        "Inline buttons on /stakes: state filters, name sort, Export CSV.",
+        "Inline buttons on /stakes: state filters (incl. Closed / historical), name sort, Export CSV.",
       ].join("\n");
     case "rewards":
       return [

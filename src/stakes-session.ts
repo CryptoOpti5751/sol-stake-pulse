@@ -38,6 +38,8 @@ export type StakesSessionCachePayload = {
   summaries: WalletStakeSummary[];
   /** voteAddress → display name (null when unnamed). */
   names: Record<string, string | null>;
+  /** True after Vortex closed/historical accounts were merged into summaries. */
+  closedFetched?: boolean;
 };
 
 type SessionStore = Record<string, StakesSession>;
@@ -187,6 +189,7 @@ export async function writeStakesSessionCache(
   sessionId: string,
   summaries: WalletStakeSummary[],
   names?: Map<string, string | null> | Record<string, string | null>,
+  closedFetched?: boolean,
 ): Promise<string> {
   return withStoreLock(async () => {
     const store = await readStore();
@@ -201,6 +204,7 @@ export async function writeStakesSessionCache(
       fetchedAt: Date.now(),
       summaries,
       names: namesToRecord(names),
+      closedFetched: Boolean(closedFetched),
     };
     const tmpPath = `${summariesPath}.${process.pid}.tmp`;
     await fs.writeFile(tmpPath, `${JSON.stringify(payload)}\n`, "utf8");
@@ -234,6 +238,7 @@ export async function readStakesSessionCache(
       fetchedAt: typeof parsed.fetchedAt === "number" ? parsed.fetchedAt : session.createdAt,
       summaries: parsed.summaries,
       names: parsed.names && typeof parsed.names === "object" ? parsed.names : {},
+      closedFetched: Boolean(parsed.closedFetched),
     };
   } catch {
     return null;
@@ -246,6 +251,7 @@ export async function createStakesSession(input: {
   options: StakesReportOptions | null;
   summaries?: WalletStakeSummary[];
   names?: Map<string, string | null> | Record<string, string | null>;
+  closedFetched?: boolean;
 }): Promise<StakesSession> {
   return withStoreLock(async () => {
     const store = await readStore();
@@ -267,6 +273,7 @@ export async function createStakesSession(input: {
         fetchedAt: Date.now(),
         summaries: input.summaries,
         names: namesToRecord(input.names),
+        closedFetched: Boolean(input.closedFetched),
       };
       const tmpPath = `${summariesPath}.${process.pid}.tmp`;
       await fs.writeFile(tmpPath, `${JSON.stringify(payload)}\n`, "utf8");

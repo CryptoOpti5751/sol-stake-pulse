@@ -91,7 +91,7 @@ Do not share seed phrases. Each Telegram account has its own wallet list.
 | `/summary` | Snapshot: wallets, total stake, fiat, notify on/off, last reward epoch checked |
 | `/validators` | Aggregated validators you stake to (Vortex name + SOL + account count) |
 | `/epoch` | Current Solana epoch, progress, and approximate ETA to the next epoch |
-| `/stakes [solana_address] [options]` | Discover stake accounts; Vortex names on rows; inline state/sort filters + **Export CSV**. Options: `state:<...>`, `validator:<text>` (name with light typo tolerance, or vote address), `sort:<highest\|lowest\|validator\|validator_desc>` (validator sorts by display name). `/stakes help` prints the full guide |
+| `/stakes [solana_address] [options]` | Discover stake accounts; Vortex names on rows; inline state/sort filters (incl. **Closed / historical**) + **Export CSV**. Options: `state:<active\|activating\|deactivating\|inactive\|closed>` (`closed` / `historical` = withdrawn accounts from Vortex history), `validator:<text>` (name with light typo tolerance, or vote address), `sort:<highest\|lowest\|validator\|validator_desc>` (validator sorts by display name). `/stakes help` prints the full guide |
 | `/rewards [solana_address]` | Lifetime inflation rewards (incl. inactive/closed stake accounts) with SOL + fiat then/now; **Filters**, **Expand epoch**, **Show older/newer**, **Export CSV** |
 | `/notify [on\|off\|status]` | Enable, disable, or show staking notification status |
 | `/notify quiet <start> <end>` | UTC quiet hours that suppress Telegram alerts (state still updates); `/notify quiet off` |
@@ -103,7 +103,7 @@ Telegram’s `/` menu is registered on launch via `setMyCommands`.
 
 Wallet state is stored in `data/wallets.json` (gitignored), keyed by Telegram user id. Notification prefs and last-seen stake/reward state live in `data/notifications.json`. Fiat preference lives in `data/currency.json`. Rewards paging/CSV sessions live in `data/rewards-sessions.json` with detail caches in `data/rewards-cache/` (same directory; default USD when unset).
 
-`/stakes` queries `SOLANA_RPC_URL` with `@solana/web3.js`, aggregates account counts and SOL balances per wallet by state (`active`, `activating`, `deactivating`, `inactive`), lists up to 12 account rows per wallet with Vortex validator display names when known (`Name (shortVote)`), and returns a clear error if the RPC call fails.
+`/stakes` queries `SOLANA_RPC_URL` with `@solana/web3.js`, aggregates account counts and SOL balances per wallet by state (`active`, `activating`, `deactivating`, `inactive`), lists up to 12 account rows per wallet with Vortex validator display names when known (`Name (shortVote)`), and returns a clear error if the RPC call fails. Selecting **Closed / historical** (or `state:closed`) lazy-loads withdrawn/closed stake accounts from Vortex authority rewards history into the same row shape (SOL, state, validator, pubkey); those accounts are not visible via live RPC.
 
 ### `/stakes` filter + sort examples
 
@@ -113,6 +113,8 @@ Wallet state is stored in `data/wallets.json` (gitignored), keyed by Telegram us
   `/stakes <solana_address>`
 - Active stake only, highest stake first:  
   `/stakes state:active sort:highest`
+- Closed / historical (withdrawn) stakes only:  
+  `/stakes state:closed`
 - Inactive + deactivating stakes only, lowest stake first:  
   `/stakes state:inactive,deactivating sort:lowest`
 - Validator filter by **display name** (Vortex) or vote-address substring, A→Z by validator:  
@@ -141,12 +143,12 @@ Wallet state is stored in `data/wallets.json` (gitignored), keyed by Telegram us
 
 Wherever a CoinGecko price is shown (`/start`, `/price`, `/currency`, `/rewards`, reward notifications), the bot attributes: **[Data by CoinGecko API](https://www.coingecko.com/)** (Telegram HTML hyperlink). Guide: https://brand.coingecko.com/resources/attribution-guide
 
-Wherever Vortex rewards history is shown (`/rewards`), or Vortex validator names/filters appear on `/stakes`, the bot also attributes: **Rewards data by Vortex**.
+Wherever Vortex rewards history is shown (`/rewards`), closed/historical `/stakes` rows appear, or Vortex validator names/filters appear on `/stakes`, the bot also attributes: **Rewards data by Vortex**.
 
 ## How Solana is used
 
 - Addresses are validated as base58 32-byte pubkeys before storage.
-- `/stakes` uses `@solana/web3.js` against `SOLANA_RPC_URL` to discover stake accounts where the wallet is staker or withdrawer (active / activating / deactivating / inactive) and aggregates balances per wallet. Account rows resolve validator display names via free Vortex `/validators` (cached). Same-epoch activate+deactivate is classified as `inactive` (Solana stake semantics), not `activating`.
+- `/stakes` uses `@solana/web3.js` against `SOLANA_RPC_URL` to discover stake accounts where the wallet is staker or withdrawer (active / activating / deactivating / inactive) and aggregates balances per wallet. Account rows resolve validator display names via free Vortex `/validators` (cached). Same-epoch activate+deactivate is classified as `inactive` (Solana stake semantics), not `activating`. Closed/historical accounts come from Vortex `/stake/authority/rewards` (latest row per stake pubkey not present on-chain) and are loaded only when that filter is selected.
 - `/rewards` uses free Vortex `/stake/authority/rewards` (jsonl, lamports) for lifetime withdrawer/staker reward history, plus Vortex `/epoch` for epoch dates; CoinGecko Pro prices the displayed rows.
 - Background notifications still re-use stake discovery + RPC `getInflationReward` for newly completed epochs, comparing last-seen stake activation state to detect activate / deactivate / unstake. Activate wait ETAs use `activationEpoch` with the same slot-timing path; validator names on activate and deactivate alerts come from free Vortex `/validators` (cached; vote pubkey is remembered in notify snapshots so closed/withdrawn stakes can still be labeled). Deactivate wait ETAs use `deactivationEpoch` with live slot timing from `getEpochInfo` / `getEpochSchedule` / `getRecentPerformanceSamples`, phrased like wallets (`Withdrawable in ~N hours`). Same-epoch undelegate stays on the cooldown alert path until `currentEpoch > deactivationEpoch` so “Ready to withdraw” does not disagree with wallet countdowns.
 
@@ -173,6 +175,7 @@ src/
   wallets.ts        # per-user wallet JSON store + pubkey validation
   currency.ts       # per-user fiat preference JSON store (default usd)
   stakes.ts         # Solana stake account discovery + formatting + CSV/keyboard
+  stakes-history.ts # Vortex closed/historical stake account discovery
   stakes-session.ts # short-lived /stakes filter + CSV session JSON store
   rewards.ts         # lifetime Vortex rewards report + CSV (CoinGecko fiat on shown pages)
   rewards-session.ts # short-lived /rewards paging + filters + CSV session JSON store
