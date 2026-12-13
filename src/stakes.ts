@@ -12,6 +12,7 @@ import {
   redactRpcUrlForLog,
 } from "./attribution.js";
 import { config } from "./config.js";
+import { formatErrorForLog } from "./secrets.js";
 import { isValidSolanaAddress } from "./wallets.js";
 
 /** Stake account data size (StakeState). */
@@ -224,10 +225,13 @@ async function fetchStakeAccountsForAuthority(
       isParsedAccountInfo(entry.account) ? [{ pubkey: entry.pubkey, account: entry.account }] : [],
     );
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
     const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
+    console.error(
+      `${rpcLabel} stake discovery failed (${redactRpcUrlForLog(config.solanaRpcUrl)}):`,
+      formatErrorForLog(err),
+    );
     throw new StakeRpcError(
-      `${rpcLabel} failed while discovering stake accounts (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
+      `${rpcLabel} failed while discovering stake accounts. Try again in a moment.`,
       { cause: err },
     );
   }
@@ -247,10 +251,13 @@ export async function discoverStakeAccounts(walletAddress: string): Promise<Stak
     const epochInfo = await conn.getEpochInfo();
     currentEpoch = BigInt(epochInfo.epoch);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
     const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
+    console.error(
+      `${rpcLabel} epoch info failed (${redactRpcUrlForLog(config.solanaRpcUrl)}):`,
+      formatErrorForLog(err),
+    );
     throw new StakeRpcError(
-      `${rpcLabel} failed while reading epoch info (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
+      `${rpcLabel} failed while reading epoch info. Try again in a moment.`,
       { cause: err },
     );
   }

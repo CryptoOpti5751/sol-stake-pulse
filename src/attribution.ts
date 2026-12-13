@@ -45,6 +45,7 @@ export function formatPriceAndRewardsAttributionHtml(): string {
 /**
  * Redact API keys / sensitive query params from an RPC URL for logs.
  * Keeps host so operators can tell public mainnet vs Helius vs other providers.
+ * Prefer `formatErrorForUser` / `redactSecretsInText` from `secrets.ts` for Telegram replies.
  */
 export function redactRpcUrlForLog(rpcUrl: string): string {
   try {

@@ -11,6 +11,7 @@ import {
 } from "./attribution.js";
 import { formatFiatAmount, getSolFiatPrice } from "./coingecko.js";
 import { config } from "./config.js";
+import { formatErrorForLog } from "./secrets.js";
 import { DEFAULT_FIAT, getUserCurrency } from "./currency.js";
 import {
   discoverStakeAccounts,
@@ -558,10 +559,13 @@ async function withRpc<T>(label: string, fn: () => Promise<T>): Promise<T> {
     if (err instanceof StakeRpcError) {
       throw err;
     }
-    const detail = err instanceof Error ? err.message : String(err);
     const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
+    console.error(
+      `${rpcLabel} failed while ${label} (${redactRpcUrlForLog(config.solanaRpcUrl)}):`,
+      formatErrorForLog(err),
+    );
     throw new StakeRpcError(
-      `${rpcLabel} failed while ${label} (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
+      `${rpcLabel} failed while ${label}. Try again in a moment.`,
       { cause: err },
     );
   }
@@ -1758,8 +1762,10 @@ async function deliverEvents(
     try {
       await bot.telegram.sendMessage(telegramUserId, text, { parse_mode: "HTML" });
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      console.error(`Failed to send notification to ${telegramUserId}:`, detail);
+      console.error(
+        `Failed to send notification to ${telegramUserId}:`,
+        formatErrorForLog(err),
+      );
     }
   }
 }
@@ -1866,8 +1872,7 @@ export async function runNotificationPoll(bot: Telegraf): Promise<void> {
         );
       }
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      console.error(`Notification poll failed for user ${userId}:`, detail);
+      console.error(`Notification poll failed for user ${userId}:`, formatErrorForLog(err));
     }
   }
 }
@@ -1883,8 +1888,7 @@ export function startNotificationPoller(bot: Telegraf): void {
     }
     pollInFlight = runNotificationPoll(bot)
       .catch((err) => {
-        const detail = err instanceof Error ? err.message : String(err);
-        console.error("Notification poll cycle failed:", detail);
+        console.error("Notification poll cycle failed:", formatErrorForLog(err));
       })
       .finally(() => {
         pollInFlight = null;
