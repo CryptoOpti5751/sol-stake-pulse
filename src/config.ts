@@ -25,6 +25,7 @@ function optionalPositiveInt(name: string, fallback: number): number {
 export const config = {
   telegramBotToken: required("TELEGRAM_BOT_TOKEN"),
   coingeckoApiKey: required("COINGECKO_API_KEY"),
+  /** Production uses Helius (`https://mainnet.helius-rpc.com/?api-key=…`); public mainnet is local fallback only. */
   solanaRpcUrl: process.env.SOLANA_RPC_URL?.trim() || "https://api.mainnet-beta.solana.com",
   /** Background stake/reward notification poll interval (ms). */
   notifyPollIntervalMs: optionalPositiveInt(

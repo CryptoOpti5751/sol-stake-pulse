@@ -2,7 +2,13 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { Connection, PublicKey, type InflationReward } from "@solana/web3.js";
 import type { Telegraf } from "telegraf";
-import { formatCoinGeckoAttributionHtml } from "./attribution.js";
+import {
+  formatCoinGeckoAttributionHtml,
+  formatHeliusAttribution,
+  formatHeliusAttributionHtml,
+  isHeliusRpcUrl,
+  redactRpcUrlForLog,
+} from "./attribution.js";
 import { formatFiatAmount, getSolFiatPrice } from "./coingecko.js";
 import { config } from "./config.js";
 import { DEFAULT_FIAT, getUserCurrency } from "./currency.js";
@@ -553,8 +559,9 @@ async function withRpc<T>(label: string, fn: () => Promise<T>): Promise<T> {
       throw err;
     }
     const detail = err instanceof Error ? err.message : String(err);
+    const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
     throw new StakeRpcError(
-      `Solana RPC failed while ${label} (${config.solanaRpcUrl}): ${detail}`,
+      `${rpcLabel} failed while ${label} (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
       { cause: err },
     );
   }
@@ -1309,7 +1316,7 @@ export function formatNotifyEvents(events: NotifyEvent[]): string[] {
     lines.push(
       "",
       `${escapeHtml(pair)} ${escapeHtml(formatFiatAmount(footerPrice, footerCurrency))}`,
-      formatCoinGeckoAttributionHtml(),
+      `${formatCoinGeckoAttributionHtml()} · ${formatHeliusAttributionHtml()}`,
     );
     messages.push(lines.join("\n"));
   }
@@ -1816,6 +1823,8 @@ export function formatEpochStatus(timing: EpochTiming): string {
     `Approx time to next epoch: ${formatApproxDuration(msLeft)}`,
     `Observed slot time: ~${Math.round(timing.msPerSlot)}ms`,
     `Approx full epoch length: ${formatApproxDuration(epochMs)}`,
+    "",
+    formatHeliusAttribution(),
   ].join("\n");
 }
 

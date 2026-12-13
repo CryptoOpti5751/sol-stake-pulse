@@ -27,7 +27,7 @@ cp env.example .env
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | yes | BotFather token |
 | `COINGECKO_API_KEY` | yes | CoinGecko Pro / Analyst key (`x-cg-pro-api-key`) |
-| `SOLANA_RPC_URL` | no | Solana JSON-RPC URL for stake discovery and notification polls (default `https://api.mainnet-beta.solana.com`) |
+| `SOLANA_RPC_URL` | yes (prod) | [Helius](https://www.helius.dev/) Solana JSON-RPC URL for stake discovery, epoch timing, and notification polls (e.g. `https://mainnet.helius-rpc.com/?api-key=…`). Local fallback if unset: public `https://api.mainnet-beta.solana.com` |
 | `WALLET_DATA_DIR` | no | Directory for `wallets.json`, `notifications.json`, `currency.json`, and rewards session cache (default `./data`) |
 | `NOTIFY_POLL_INTERVAL_MS` | no | Background notification poll interval in ms (default `60000` = 1 minute) |
 
@@ -57,9 +57,9 @@ The bot is safe to share widely (e.g. an X post) as long as deploy secrets stay 
 
 ### Railway checklist before posting the bot link
 
-1. Set `TELEGRAM_BOT_TOKEN` and `COINGECKO_API_KEY` as Railway variables (never commit `.env`).
+1. Set `TELEGRAM_BOT_TOKEN`, `COINGECKO_API_KEY`, and `SOLANA_RPC_URL` (Helius mainnet URL with `api-key`) as Railway variables (never commit `.env`).
 2. Attach a **persistent volume** and set `WALLET_DATA_DIR` to the mount path (for example `/data`). Without this, redeploys wipe everyone’s `wallets.json` / notify state.
-3. Optionally set a dedicated `SOLANA_RPC_URL` if the public mainnet endpoint rate-limits under load.
+3. Confirm `SOLANA_RPC_URL` is your Helius endpoint (`https://mainnet.helius-rpc.com/?api-key=…`) so stake discovery and `/notify` polls are not stuck on the rate-limited public mainnet RPC.
 4. Redeploy so the DM-only privacy build is live, then smoke-test: private `/addwallet` works; the same command in a group is refused.
 5. Share only the Telegram bot link (`https://t.me/SolStakePulseBot`). Ask followers to open a **private chat** and run `/start` — never paste seed phrases or private keys.
 
@@ -103,7 +103,7 @@ Telegram’s `/` menu is registered on launch via `setMyCommands`.
 
 Wallet state is stored in `data/wallets.json` (gitignored), keyed by Telegram user id. Notification prefs and last-seen stake/reward state live in `data/notifications.json`. Fiat preference lives in `data/currency.json`. Rewards paging/CSV sessions live in `data/rewards-sessions.json` with detail caches in `data/rewards-cache/` (same directory; default USD when unset).
 
-`/stakes` queries `SOLANA_RPC_URL` with `@solana/web3.js`, aggregates account counts and SOL balances per wallet by state (`active`, `activating`, `deactivating`, `inactive`), lists up to 12 account rows per wallet with Vortex validator display names when known (`Name (shortVote)`), and returns a clear error if the RPC call fails.
+`/stakes` queries the configured **Helius** Solana JSON-RPC (`SOLANA_RPC_URL`) with `@solana/web3.js`, aggregates account counts and SOL balances per wallet by state (`active`, `activating`, `deactivating`, `inactive`), lists up to 12 account rows per wallet with Vortex validator display names when known (`Name (shortVote)`), and returns a clear error if the RPC call fails.
 
 ### `/stakes` filter + sort examples
 
@@ -143,12 +143,16 @@ Wherever a CoinGecko price is shown (`/start`, `/price`, `/currency`, `/rewards`
 
 Wherever Vortex rewards history is shown (`/rewards`), or Vortex validator names/filters appear on `/stakes`, the bot also attributes: **Rewards data by Vortex**.
 
-## How Solana is used
+Wherever Solana JSON-RPC results are shown (`/stakes`, `/validators`, `/epoch`, reward notifications), the bot attributes: **[RPC by Helius](https://www.helius.dev/)**. Brand kit: https://www.helius.dev/brand
 
+## How Solana / Helius RPC is used
+
+- Production `SOLANA_RPC_URL` is a **[Helius](https://www.helius.dev/)** mainnet JSON-RPC endpoint (`https://mainnet.helius-rpc.com/?api-key=…`). The public Solana RPC remains only a local/dev fallback when the env var is unset.
 - Addresses are validated as base58 32-byte pubkeys before storage.
-- `/stakes` uses `@solana/web3.js` against `SOLANA_RPC_URL` to discover stake accounts where the wallet is staker or withdrawer (active / activating / deactivating / inactive) and aggregates balances per wallet. Account rows resolve validator display names via free Vortex `/validators` (cached). Same-epoch activate+deactivate is classified as `inactive` (Solana stake semantics), not `activating`.
-- `/rewards` uses free Vortex `/stake/authority/rewards` (jsonl, lamports) for lifetime withdrawer/staker reward history, plus Vortex `/epoch` for epoch dates; CoinGecko Pro prices the displayed rows.
-- Background notifications still re-use stake discovery + RPC `getInflationReward` for newly completed epochs, comparing last-seen stake activation state to detect activate / deactivate / unstake. Activate wait ETAs use `activationEpoch` with the same slot-timing path; validator names on activate and deactivate alerts come from free Vortex `/validators` (cached; vote pubkey is remembered in notify snapshots so closed/withdrawn stakes can still be labeled). Deactivate wait ETAs use `deactivationEpoch` with live slot timing from `getEpochInfo` / `getEpochSchedule` / `getRecentPerformanceSamples`, phrased like wallets (`Withdrawable in ~N hours`). Same-epoch undelegate stays on the cooldown alert path until `currentEpoch > deactivationEpoch` so “Ready to withdraw” does not disagree with wallet countdowns.
+- `/stakes` (and `/validators` / `/summary` stake totals) use `@solana/web3.js` against that Helius RPC to discover stake accounts where the wallet is staker or withdrawer (active / activating / deactivating / inactive) and aggregates balances per wallet. Account rows resolve validator display names via free Vortex `/validators` (cached). Same-epoch activate+deactivate is classified as `inactive` (Solana stake semantics), not `activating`.
+- `/epoch` reads live epoch progress and slot timing from the same Helius RPC (`getEpochInfo` / `getEpochSchedule` / `getRecentPerformanceSamples`).
+- `/rewards` uses free Vortex `/stake/authority/rewards` (jsonl, lamports) for lifetime withdrawer/staker reward history, plus Vortex `/epoch` for epoch dates; CoinGecko Pro prices the displayed rows (not Helius).
+- Background notifications re-use Helius stake discovery + RPC `getInflationReward` for newly completed epochs, comparing last-seen stake activation state to detect activate / deactivate / unstake. Activate wait ETAs use `activationEpoch` with the same slot-timing path; validator names on activate and deactivate alerts come from free Vortex `/validators` (cached; vote pubkey is remembered in notify snapshots so closed/withdrawn stakes can still be labeled). Deactivate wait ETAs use `deactivationEpoch` with live slot timing from Helius, phrased like wallets (`Withdrawable in ~N hours`). Same-epoch undelegate stays on the cooldown alert path until `currentEpoch > deactivationEpoch` so “Ready to withdraw” does not disagree with wallet countdowns.
 
 ## Branding
 
@@ -180,7 +184,7 @@ src/
   notifications.ts  # notify prefs (quiet hours / alert types), epoch timing, poller
   validators.ts     # Vortex validator directory names + fuzzy name match
   coingecko.ts      # Pro SOL fiat helpers (current + historical + supported list)
-  attribution.ts    # CoinGecko + Vortex user-facing attribution helpers
+  attribution.ts    # CoinGecko + Vortex + Helius user-facing attribution helpers
   config.ts         # env loading
 docs/
   validator-name-filter-plan.md  # /stakes validator: name matching notes
