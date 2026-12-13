@@ -64,11 +64,14 @@ assert.equal(parseHelpTopicId("nope"), null);
 assert.ok(helpMenuKeyboard().inline_keyboard.length >= 3);
 
 assert.match(STAKE_OPTION_USAGE, /\/stakes help/);
-assert.match(STAKE_OPTION_USAGE, /state:active\|activating\|deactivating\|inactive/);
+assert.match(STAKE_OPTION_USAGE, /state:active\|activating\|deactivating\|inactive\|closed/);
+assert.match(STAKE_OPTION_USAGE, /historical/);
 assert.match(STAKE_OPTION_USAGE, /typo tolerance/);
 assert.match(STAKE_OPTION_USAGE, /display name A→Z/);
 assert.match(STAKE_OPTION_USAGE, /validator:Jito/);
 assert.match(STAKE_OPTION_USAGE, /Export CSV/);
+assert.match(STAKE_OPTION_USAGE, /state:closed/);
+assert.match(formatHelpTopicHtml("stakes"), /state:closed/);
 
 const stakes = byName.get("stakes")!;
 assert.match(stakes, /stakes help/i);

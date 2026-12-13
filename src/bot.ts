@@ -70,7 +70,9 @@ import {
   formatStakesReportWithOptions,
   formatStakesReport,
   formatValidatorsReport,
+  mergeClosedAccountsIntoSummary,
   stakesInlineKeyboard,
+  stakesOptionsNeedClosed,
   type StakesReportOptions,
   type StakesSortMode,
   type StakeActivationState,
@@ -78,6 +80,11 @@ import {
   summarizeWalletStakes,
   type WalletStakeSummary,
 } from "./stakes.js";
+import {
+  discoverClosedStakeAccounts,
+  mergeValidatorNames,
+  StakeHistoryError,
+} from "./stakes-history.js";
 import {
   createStakesSession,
   deleteStakesSessionsForUser,
@@ -164,8 +171,9 @@ export const STAKE_OPTION_USAGE = [
   "/stakes [solana_address] [state:...] [validator:...] [sort:...]",
   "",
   "Options (space-separated; : or = both work):",
-  "  state:active|activating|deactivating|inactive",
+  "  state:active|activating|deactivating|inactive|closed",
   "    Comma-separate several states, e.g. state:inactive,deactivating",
+  "    closed (alias historical) = withdrawn/closed accounts from Vortex history",
   "    Alias: status:",
   "  validator:<text>  (alias val:)",
   "    Match Vortex display name (substring or light typo tolerance) or vote address.",
@@ -173,12 +181,14 @@ export const STAKE_OPTION_USAGE = [
   "  sort:highest|lowest|validator|validator_desc",
   "    highest/lowest by SOL; validator = display name A→Z; validator_desc = Z→A",
   "",
-  "Inline buttons on /stakes toggle state/sort filters and Export CSV.",
+  "Inline buttons on /stakes toggle state/sort filters (incl. Closed / historical) and Export CSV.",
+  "Closed accounts are loaded from Vortex the first time you select that filter.",
   "",
   "Examples:",
   "/stakes",
   "/stakes Fh3...AbC",
   "/stakes state:active sort:highest",
+  "/stakes state:closed",
   "/stakes state:inactive,deactivating sort:lowest",
   "/stakes validator:Jito sort:validator",
   "/stakes validator:5oW3 sort:validator",
@@ -202,6 +212,7 @@ const STAKE_STATES = new Set<StakeActivationState>([
   "activating",
   "deactivating",
   "inactive",
+  "closed",
 ]);
 
 const NOTIFY_ALERT_KINDS = new Set<NotifyAlertKind>([
@@ -245,27 +256,66 @@ async function lookupNamesForSummaries(
   return lookupValidatorNames(voteKeys);
 }
 
+async function mergeClosedIntoSummaries(
+  summaries: WalletStakeSummary[],
+  names: Map<string, string | null>,
+): Promise<{ summaries: WalletStakeSummary[]; names: Map<string, string | null> }> {
+  const mergedSummaries: WalletStakeSummary[] = [];
+  let mergedNames = names;
+  for (const summary of summaries) {
+    const livePubkeys = new Set(summary.accounts.map((account) => account.pubkey));
+    const { accounts, names: closedNames } = await discoverClosedStakeAccounts(
+      summary.wallet,
+      livePubkeys,
+    );
+    mergedNames = mergeValidatorNames(mergedNames, closedNames);
+    mergedSummaries.push(mergeClosedAccountsIntoSummary(summary, accounts));
+  }
+  return { summaries: mergedSummaries, names: mergedNames };
+}
+
 /**
  * Prefer durable session cache for filter/sort/CSV; fall back to Solana RPC and
  * populate the cache when missing (legacy sessions / purged files).
+ * When options request `closed`, lazy-load Vortex historical accounts once.
  */
 async function loadStakesSessionSummaries(
   session: StakesSession,
+  options?: StakesReportOptions | null,
 ): Promise<{ summaries: WalletStakeSummary[]; names: Map<string, string | null> }> {
+  const needClosed = stakesOptionsNeedClosed(options);
   const cached = await readStakesSessionCache(session);
+
+  let summaries: WalletStakeSummary[];
+  let names: Map<string, string | null>;
+  let closedFetched = false;
+  let dirty = false;
+
   if (cached) {
-    return {
-      summaries: cached.summaries,
-      names: namesRecordToMap(cached.names),
-    };
+    summaries = cached.summaries;
+    names = namesRecordToMap(cached.names);
+    closedFetched = Boolean(cached.closedFetched);
+  } else {
+    summaries = await loadWalletStakeSummaries(session.wallets);
+    names = await lookupNamesForSummaries(summaries);
+    dirty = true;
   }
 
-  const summaries = await loadWalletStakeSummaries(session.wallets);
-  const names = await lookupNamesForSummaries(summaries);
-  try {
-    await writeStakesSessionCache(session.id, summaries, names);
-  } catch (err) {
-    console.warn(`Could not persist stakes session cache: ${formatErrorForLog(err)}`);
+  if (needClosed && !closedFetched) {
+    const merged = await mergeClosedIntoSummaries(summaries, names);
+    summaries = merged.summaries;
+    names = merged.names;
+    closedFetched = true;
+    dirty = true;
+  }
+
+  if (dirty) {
+    try {
+      await writeStakesSessionCache(session.id, summaries, names, closedFetched);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.warn(`Could not persist stakes session cache: ${detail}`);
+    }
   }
   return { summaries, names };
 }
@@ -286,6 +336,10 @@ function parseStakeStates(raw: string): StakeActivationState[] | null {
     ["activating", "activating"],
     ["deactivating", "deactivating"],
     ["inactive", "inactive"],
+    ["closed", "closed"],
+    ["historical", "closed"],
+    ["history", "closed"],
+    ["withdrawn", "closed"],
   ]);
   const states = raw
     .split(",")
@@ -898,9 +952,16 @@ export function createBot(token: string): Telegraf {
     );
 
     try {
-      const summaries = await loadWalletStakeSummaries(wallets);
+      let summaries = await loadWalletStakeSummaries(wallets);
       const reportOptions = await enrichStakesOptions(parsed.options);
-      const validatorNames = await lookupNamesForSummaries(summaries);
+      let validatorNames = await lookupNamesForSummaries(summaries);
+      let closedFetched = false;
+      if (stakesOptionsNeedClosed(reportOptions)) {
+        const merged = await mergeClosedIntoSummaries(summaries, validatorNames);
+        summaries = merged.summaries;
+        validatorNames = merged.names;
+        closedFetched = true;
+      }
       const report = buildStakesReportText(summaries, reportOptions, validatorNames);
       const session = await createStakesSession({
         userId,
@@ -908,15 +969,21 @@ export function createBot(token: string): Telegraf {
         options: reportOptions,
         summaries,
         names: validatorNames,
+        closedFetched,
       });
       await ctx.reply(report, {
         reply_markup: stakesInlineKeyboard(session.id, reportOptions),
       });
     } catch (err) {
-      const message = userError(err);
-      console.error("Stake discovery failed:", formatErrorForLog(err));
+      const message =
+        err instanceof StakeRpcError || err instanceof StakeHistoryError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      console.error("Stake discovery failed:", message);
       await ctx.reply(
-        err instanceof StakeRpcError
+        err instanceof StakeRpcError || err instanceof StakeHistoryError
           ? message
           : `Could not discover stake accounts right now: ${message}`,
       );
@@ -951,9 +1018,9 @@ export function createBot(token: string): Telegraf {
     if (action === "csv") {
       await ctx.answerCbQuery("Building CSV…");
       try {
-        const { summaries, names } = await loadStakesSessionSummaries(session);
         let options = fromStakesSessionOptions(session.options);
         options = await enrichStakesOptions(options);
+        const { summaries, names } = await loadStakesSessionSummaries(session, options);
         const filtered = options
           ? summaries.map((summary) => applyStakesReportOptions(summary, options!, names))
           : summaries;
@@ -967,8 +1034,14 @@ export function createBot(token: string): Telegraf {
           caption: `Stakes CSV · ${csv.rowCount.toLocaleString("en-US")} rows`,
         });
       } catch (err) {
-        console.error("Stakes CSV failed:", formatErrorForLog(err));
-        await ctx.reply(`Could not export stakes CSV: ${userError(err)}`);
+        const message =
+          err instanceof StakeHistoryError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        console.error("Stakes CSV failed:", message);
+        await ctx.reply(`Could not export stakes CSV: ${message}`);
       }
       return;
     }
@@ -1014,15 +1087,17 @@ export function createBot(token: string): Telegraf {
     const normalized: StakesReportOptions | null =
       options.validatorQuery || options.states || options.sort ? options : null;
 
+    const loadingClosed = stakesOptionsNeedClosed(normalized);
+    await ctx.answerCbQuery(loadingClosed ? "Loading closed stakes…" : "Updated");
+
     try {
-      const { summaries, names } = await loadStakesSessionSummaries(session);
       const reportOptions = await enrichStakesOptions(normalized);
+      const { summaries, names } = await loadStakesSessionSummaries(session, reportOptions);
       const report = buildStakesReportText(summaries, reportOptions, names);
       await updateStakesSession(sessionId, (current) => ({
         ...current,
         options: toStakesSessionOptions(reportOptions),
       }));
-      await ctx.answerCbQuery("Updated");
       try {
         await ctx.editMessageText(report, {
           reply_markup: stakesInlineKeyboard(sessionId, reportOptions),
@@ -1033,9 +1108,14 @@ export function createBot(token: string): Telegraf {
         }
       }
     } catch (err) {
-      console.error("Stakes filter update failed:", formatErrorForLog(err));
-      await ctx.answerCbQuery("Update failed");
-      await ctx.reply(`Could not update stakes view: ${userError(err)}`);
+      const message =
+        err instanceof StakeHistoryError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      console.error("Stakes filter update failed:", message);
+      await ctx.reply(`Could not update stakes view: ${message}`);
     }
   });
 

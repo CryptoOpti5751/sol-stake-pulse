@@ -56,8 +56,8 @@ const summary: WalletStakeSummary = {
   ],
   totalLamports: 3_000_000_000,
   totalSol: 3,
-  counts: { active: 2, activating: 0, deactivating: 0, inactive: 0 },
-  balancesSol: { active: 3, activating: 0, deactivating: 0, inactive: 0 },
+  counts: { active: 2, activating: 0, deactivating: 0, inactive: 0, closed: 0 },
+  balancesSol: { active: 3, activating: 0, deactivating: 0, inactive: 0, closed: 0 },
 };
 
 const names = new Map<string, string | null>([

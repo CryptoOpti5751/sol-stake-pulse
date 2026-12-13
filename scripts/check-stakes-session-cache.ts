@@ -24,8 +24,8 @@ const summary: WalletStakeSummary = {
   ],
   totalLamports: 2_000_000_000,
   totalSol: 2,
-  counts: { active: 1, activating: 0, deactivating: 0, inactive: 0 },
-  balancesSol: { active: 2, activating: 0, deactivating: 0, inactive: 0 },
+  counts: { active: 1, activating: 0, deactivating: 0, inactive: 0, closed: 0 },
+  balancesSol: { active: 2, activating: 0, deactivating: 0, inactive: 0, closed: 0 },
 };
 
 const names = new Map<string, string | null>([
@@ -52,7 +52,18 @@ async function run(): Promise<void> {
     assert.ok(cached, "cache file should be readable");
     assert.equal(cached.summaries.length, 1);
     assert.equal(cached.summaries[0]?.totalSol, 2);
+    assert.equal(cached.closedFetched, false);
     assert.equal(cached.names["Vote111111111111111111111111111111111111111"], "Example");
+
+    const withClosed = await sessionMod.writeStakesSessionCache(
+      session.id,
+      [summary],
+      names,
+      true,
+    );
+    assert.ok(withClosed);
+    const cachedClosed = await sessionMod.readStakesSessionCache(session);
+    assert.equal(cachedClosed?.closedFetched, true);
 
     const reloaded = await sessionMod.getStakesSession(session.id);
     assert.ok(reloaded);
