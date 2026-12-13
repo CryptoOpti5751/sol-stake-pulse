@@ -1,3 +1,4 @@
+import { isHeliusRpcUrl, redactRpcUrlForLog } from "./attribution.js";
 import { config } from "./config.js";
 import { BOT_COMMANDS, createBot } from "./bot.js";
 import {
@@ -20,7 +21,8 @@ bot
       console.warn(`setMyCommands failed (menu may be stale): ${detail}`);
     }
     console.log("SolStakePulseBot is running (long polling).");
-    console.log(`Solana RPC: ${config.solanaRpcUrl}`);
+    const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
+    console.log(`${rpcLabel}: ${redactRpcUrlForLog(config.solanaRpcUrl)}`);
     startNotificationPoller(bot);
   })
   .catch((err) => {

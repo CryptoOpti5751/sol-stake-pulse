@@ -5,7 +5,12 @@ import {
   type AccountInfo,
   type ParsedAccountData,
 } from "@solana/web3.js";
-import { formatVortexAttribution } from "./attribution.js";
+import {
+  formatHeliusAttribution,
+  formatVortexAttribution,
+  isHeliusRpcUrl,
+  redactRpcUrlForLog,
+} from "./attribution.js";
 import { config } from "./config.js";
 import { isValidSolanaAddress } from "./wallets.js";
 
@@ -214,8 +219,9 @@ async function fetchStakeAccountsForAuthority(
     );
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
+    const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
     throw new StakeRpcError(
-      `Solana RPC failed while discovering stake accounts (${config.solanaRpcUrl}): ${detail}`,
+      `${rpcLabel} failed while discovering stake accounts (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
       { cause: err },
     );
   }
@@ -236,8 +242,9 @@ export async function discoverStakeAccounts(walletAddress: string): Promise<Stak
     currentEpoch = BigInt(epochInfo.epoch);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
+    const rpcLabel = isHeliusRpcUrl(config.solanaRpcUrl) ? "Helius RPC" : "Solana RPC";
     throw new StakeRpcError(
-      `Solana RPC failed while reading epoch info (${config.solanaRpcUrl}): ${detail}`,
+      `${rpcLabel} failed while reading epoch info (${redactRpcUrlForLog(config.solanaRpcUrl)}): ${detail}`,
       { cause: err },
     );
   }
@@ -392,10 +399,11 @@ export function formatStakesReport(
     body = header + blocks.join("\n\n");
   }
 
+  const credits = [formatHeliusAttribution()];
   if (reportShowsVortexNames(summaries, names)) {
-    return `${body}\n\n${formatVortexAttribution()}`;
+    credits.push(formatVortexAttribution());
   }
-  return body;
+  return `${body}\n\n${credits.join(" · ")}`;
 }
 
 function accountMatchesValidatorFilter(
@@ -570,10 +578,11 @@ export function formatStakesReportWithOptions(
   const creditVortex =
     (Boolean(options.validatorQuery) && Boolean(options.validatorMatchUsedVortex)) ||
     reportShowsVortexNames(filteredSummaries, names);
+  const credits = [formatHeliusAttribution()];
   if (creditVortex) {
-    return `${body}\n\n${formatVortexAttribution()}`;
+    credits.push(formatVortexAttribution());
   }
-  return body;
+  return `${body}\n\n${credits.join(" · ")}`;
 }
 
 export type ValidatorStakeAggregate = {
@@ -638,9 +647,11 @@ export function formatValidatorsReport(
   if (aggregates.length > maxRows) {
     lines.push(`… ${aggregates.length - maxRows} more validator(s).`);
   }
+  const credits = [formatHeliusAttribution()];
   if (aggregates.some((row) => row.name && row.name.trim())) {
-    lines.push("", formatVortexAttribution());
+    credits.push(formatVortexAttribution());
   }
+  lines.push("", credits.join(" · "));
   return lines.join("\n");
 }
 
