@@ -7,7 +7,7 @@
 
 export const COINGECKO_ATTRIBUTION_URL = "https://www.coingecko.com/";
 /** KIT / brand-aligned attribution shown wherever CoinGecko prices appear. */
-export const COINGECKO_ATTRIBUTION_TEXT = "Data by CoinGecko API";
+export const COINGECKO_ATTRIBUTION_TEXT = "Data by Coingecko API";
 export const VORTEX_ATTRIBUTION_TEXT = "Rewards data by Vortex";
 
 export const HELIUS_ATTRIBUTION_URL = "https://www.helius.dev/";
