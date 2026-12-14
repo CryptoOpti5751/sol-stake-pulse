@@ -14,8 +14,8 @@ process.env.WALLET_DATA_DIR = tmpRoot;
 const USER = 424242;
 const ADDR = "11111111111111111111111111111111";
 
-assert.equal(COINGECKO_ATTRIBUTION_TEXT, "Data by CoinGecko API");
-assert.match(formatCoinGeckoAttributionHtml(), /Data by CoinGecko API/);
+assert.equal(COINGECKO_ATTRIBUTION_TEXT, "Data by Coingecko API");
+assert.match(formatCoinGeckoAttributionHtml(), /Data by Coingecko API/);
 assert.equal(isPrivateTelegramChat("private"), true);
 assert.equal(isPrivateTelegramChat("group"), false);
 
