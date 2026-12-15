@@ -1,16 +1,16 @@
-# SolStakePulseBot
+# SolStakePulse
 
-Telegram bot that tracks **Solana native staking rewards** for one or more wallets. Built for the [Long Tail](https://superteam.fun/earn/hackathon/long-tail) hackathon (Consumer Apps track) by CoinGecko API × Superteam.
+Telegram bot that tracks **Solana native staking rewards** for one or more wallets. Built for the [Long Tail](https://superteam.fun/earn/hackathon/long-tail) hackathon (Consumer Apps track) by Coingecko API × Superteam.
 
 **Try it:** [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) (private DM) · [GitHub](https://github.com/CryptoOpti5751/sol-stake-pulse-bot)
 
-Live SOL quotes from CoinGecko Pro (preferred fiat, default USD), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
+Live SOL quotes from Coingecko Pro (preferred fiat, default USD, crypto available), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
 
 ## Setup
 
 1. **Node.js 20+**
 2. Create a Telegram bot with [@BotFather](https://t.me/BotFather) and copy the token.
-3. Set a **CoinGecko Pro / Analyst** key (`x-cg-pro-api-key`). Demo / public keys will not work. Hackathon builders who already claimed a key can keep using it; otherwise use your own Pro/Analyst key.
+3. Set a **Coingecko Pro / Analyst** key (`x-cg-pro-api-key`). Demo / public keys will not work. Hackathon builders who already claimed a key can keep using it; otherwise use your own Pro/Analyst key.
 4. Clone and install:
 
 ```bash
@@ -44,7 +44,7 @@ npm run build
 npm start
 ```
 
-Open **the bot you created with BotFather** in Telegram and send `/start` or `/price`. You should see the current SOL quote (USD by default) with CoinGecko attribution. Change fiat with `/currency eur`.
+Open **the bot you created with BotFather** in Telegram and send `/start` or `/price`. You should see the current SOL quote (USD by default) with Coingecko attribution. Change fiat with `/currency eur`.
 
 To try the hosted instance instead, use [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) — not the BotFather bot you just made.
 
@@ -57,9 +57,9 @@ Wallet and staking commands (`/addwallet`, `/removewallet`, `/wallets`, `/curren
 | `/start` | Getting-started walkthrough (4 steps) + live SOL price + topic buttons |
 | `/guide` | Same walkthrough as `/start` without the price block |
 | `/help` | Topic menu + full grouped command list |
-| `/price` | Live SOL price from CoinGecko Pro in your fiat |
+| `/price` | Live SOL price from Coingecko Pro in your fiat |
 | `/currency` | Show preferred fiat (default USD) |
-| `/currency list` | List CoinGecko-supported vs currencies |
+| `/currency list` | List Coingecko-supported vs currencies |
 | `/currency <code>` | Persist preferred fiat for this Telegram user |
 | `/addwallet <solana_address>` | Validate base58 pubkey and store for this user |
 | `/removewallet <solana_address>` | Stop tracking a wallet |
@@ -86,18 +86,18 @@ Telegram’s `/` menu is registered on launch via `setMyCommands`. Per-user JSON
 ### `/rewards`
 
 - Lifetime authority rewards from free [Vortex](https://api.vx.tools/llms.txt) (`/stake/authority/rewards`, withdrawer then staker). Includes inactive/closed accounts. No Vortex API key.
-- Statement layout: lifetime SOL, then date-first epochs with **was / now** fiat from CoinGecko Pro.
+- Statement layout: lifetime SOL, then date-first epochs with **was / now** fiat from Coingecko Pro.
 - Buttons: **Show older/newer** (~15 epochs), **Filters**, **Expand epoch**, **Export CSV**.
 
 ### `/notify`
 
-- `/notify on` polls saved wallets. First poll baselines steady stakes; later polls send epoch inflation rewards (SOL + CoinGecko fiat now), activate/deactivate, **Ready to withdraw**, and **Stake withdrawn**.
+- `/notify on` polls saved wallets. First poll baselines steady stakes; later polls send epoch inflation rewards (SOL + Coingecko fiat now), activate/deactivate, **Ready to withdraw**, and **Stake withdrawn**.
 - Quiet hours suppress Telegram sends (state still updates). Toggle alert types with `/notify alerts`.
 - Activate/deactivate cards include validator name and wait ETAs from live slot timing.
 
 ## How Coingecko API is used
 
-- **Now:** CoinGecko Pro via `@coingecko/coingecko-typescript` (`environment: "pro"`, coin id `solana`):
+- **Now:** Coingecko Pro via `@coingecko/coingecko-typescript` (`environment: "pro"`, coin id `solana`):
   - `GET /simple/supported_vs_currencies` — powers `/currency list` and validates `/currency <code>`
   - `GET /simple/price` — current SOL in the user’s fiat for `/start`, `/price`, “fiat now” on `/rewards`, and reward notification amounts
   - `GET /coins/solana/market_chart/range` (daily) plus `/coins/solana/history` fallback — historical SOL in the user’s fiat for “fiat then” on `/rewards`
@@ -106,7 +106,7 @@ Telegram’s `/` menu is registered on launch via `setMyCommands`. Per-user JSON
 
 ## Attribution
 
-Wherever a CoinGecko price is shown (`/start`, `/price`, `/currency`, `/rewards`, reward notifications), the bot attributes: **[Data by Coingecko API](https://www.coingecko.com/)** (Telegram HTML hyperlink). Guide: https://brand.coingecko.com/resources/attribution-guide
+Wherever a Coingecko price is shown (`/start`, `/price`, `/currency`, `/rewards`, reward notifications), the bot attributes: **[Data by Coingecko API](https://www.coingecko.com/)** (Telegram HTML hyperlink). Guide: https://brand.coingecko.com/resources/attribution-guide
 
 Wherever Vortex rewards history is shown (`/rewards`), closed/historical `/stakes` rows appear, or Vortex validator names/filters appear on `/stakes`, the bot also attributes: **Rewards data by Vortex**.
 
@@ -131,7 +131,7 @@ Bot avatar / logo (also used for Telegram BotFather `/setuserpic`):
 
 ## Screenshots
 
-**Start — live SOL price (CoinGecko)**
+**Start — live SOL price (Coingecko)**
 
 <img src="assets/screenshot-start.png" alt="Start screen with CoinGecko SOL price" width="360" />
 
