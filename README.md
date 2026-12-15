@@ -168,10 +168,15 @@ Try SolStakePulseBot (private DM only):
 
 ```
 assets/          # logo + README screenshots
+docs/            # use cases and notes
 src/             # Telegraf bot, CoinGecko, Solana/Helius, Vortex, stores
 env.example      # required and optional env vars (no real keys)
 LICENSE          # MIT
 ```
+
+## Further reading
+
+- [Use cases](docs/use-cases.md) — wallet-agnostic companion, cold storage, tax / records
 
 ## License
 
