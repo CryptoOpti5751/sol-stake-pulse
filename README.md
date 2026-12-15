@@ -4,13 +4,13 @@ Telegram bot that tracks **Solana native staking rewards** for one or more walle
 
 **Try it:** [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) (private DM) · [GitHub](https://github.com/CryptoOpti5751/sol-stake-pulse-bot)
 
-Live SOL quotes from Coingecko Pro (preferred fiat, default USD, crypto available), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
+Live SOL quotes from Coingecko Pro (preferred fiat/crypto, default USD), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
 
 ## Setup
 
 1. **Node.js 20+**
 2. Create a Telegram bot with [@BotFather](https://t.me/BotFather) and copy the token.
-3. Set a **Coingecko Pro / Analyst** key (`x-cg-pro-api-key`). Demo / public keys will not work. Hackathon builders who already claimed a key can keep using it; otherwise use your own Pro/Analyst key.
+3. Set a **Coingecko Pro / Analyst** key (`x-cg-pro-api-key`). Hackathon builders who already claimed a key can keep using it; otherwise use your own Pro/Analyst key.
 4. Clone and install:
 
 ```bash
