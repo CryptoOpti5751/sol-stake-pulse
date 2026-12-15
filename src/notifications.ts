@@ -30,6 +30,13 @@ const REWARD_ADDRESS_CHUNK = 64;
 /** Cap how many newly completed epochs we scan per poll (safety against backlog). */
 const MAX_REWARD_EPOCHS_PER_POLL = 5;
 /**
+ * After an epoch flips, `getInflationReward` for the completed epoch can stay empty
+ * for a while (and Helius stake discovery is often overloaded at the boundary).
+ * Do not mark that epoch "settled" until we see rewards or this many slots into the
+ * new epoch (~2.8h at 200ms/slot). Also re-open a too-eager settle during this window.
+ */
+export const REWARD_INFLATION_SETTLE_MIN_SLOTS = 50_000;
+/**
  * Protocol target slot time — fallback only when recent performance samples are
  * unavailable. Mainnet often runs closer to ~200–220ms/slot; using 400ms alone
  * roughly doubles withdraw ETAs vs wallets/explorers.
@@ -1200,6 +1207,52 @@ export function detectStakeEvents(
   return events;
 }
 
+/**
+ * Pure settle/re-open policy for inflation reward notifications.
+ * Exported for unit tests.
+ */
+export function planRewardEpochScan(
+  lastRewardEpoch: number | null,
+  lastCompleted: number,
+  slotIndex: number,
+  settleMinSlots: number = REWARD_INFLATION_SETTLE_MIN_SLOTS,
+): { fromEpoch: number | null; withinSettleWindow: boolean } {
+  const withinSettleWindow = slotIndex < settleMinSlots;
+  if (lastRewardEpoch !== null && lastRewardEpoch >= lastCompleted) {
+    if (withinSettleWindow) {
+      // Too-eager settle (empty getInflationReward right after the flip): re-open.
+      return { fromEpoch: lastCompleted, withinSettleWindow };
+    }
+    return { fromEpoch: null, withinSettleWindow };
+  }
+  const startEpoch =
+    lastRewardEpoch === null
+      ? lastCompleted
+      : Math.min(lastCompleted, lastRewardEpoch + 1);
+  const firstEpoch = Math.max(0, lastCompleted - MAX_REWARD_EPOCHS_PER_POLL + 1);
+  return { fromEpoch: Math.max(startEpoch, firstEpoch), withinSettleWindow };
+}
+
+/**
+ * After fetching, choose the next `lastRewardEpoch` cursor.
+ * Empty results inside the settle window keep the previous cursor so we retry.
+ */
+export function nextRewardEpochCursor(
+  lastRewardEpoch: number | null,
+  lastCompleted: number,
+  stakeAccountCount: number,
+  rewardEventCount: number,
+  withinSettleWindow: boolean,
+): number | null {
+  if (stakeAccountCount === 0) {
+    return lastCompleted;
+  }
+  if (rewardEventCount === 0 && withinSettleWindow) {
+    return lastRewardEpoch;
+  }
+  return lastCompleted;
+}
+
 async function detectRewardEvents(
   conn: Connection,
   accountsByWallet: Map<string, StakeAccountSummary[]>,
@@ -1207,21 +1260,17 @@ async function detectRewardEvents(
   currentEpoch: number,
   priceNow: number,
   currency: string,
-): Promise<{ events: NotifyEvent[]; scannedThroughEpoch: number }> {
+  slotIndex: number,
+): Promise<{ events: NotifyEvent[]; scannedThroughEpoch: number | null }> {
   const lastCompleted = Math.max(0, currentEpoch - 1);
-  const scannedThroughEpoch = lastCompleted;
   const vs = currency.trim().toLowerCase() || DEFAULT_FIAT;
+  const plan = planRewardEpochScan(lastRewardEpoch, lastCompleted, slotIndex);
 
-  if (lastRewardEpoch !== null && lastRewardEpoch >= lastCompleted) {
-    return { events: [], scannedThroughEpoch };
+  if (plan.fromEpoch === null) {
+    return { events: [], scannedThroughEpoch: lastCompleted };
   }
 
-  const startEpoch =
-    lastRewardEpoch === null
-      ? lastCompleted
-      : Math.min(lastCompleted, lastRewardEpoch + 1);
-  const firstEpoch = Math.max(0, lastCompleted - MAX_REWARD_EPOCHS_PER_POLL + 1);
-  const fromEpoch = Math.max(startEpoch, firstEpoch);
+  const fromEpoch = plan.fromEpoch;
 
   const stakeToWallet = new Map<string, string>();
   for (const [wallet, accounts] of accountsByWallet) {
@@ -1234,7 +1283,13 @@ async function detectRewardEvents(
   const events: NotifyEvent[] = [];
 
   if (pubkeys.length === 0) {
-    return { events, scannedThroughEpoch };
+    return { events, scannedThroughEpoch: lastCompleted };
+  }
+
+  if (lastRewardEpoch !== null && lastRewardEpoch >= lastCompleted && plan.withinSettleWindow) {
+    console.log(
+      `Re-opening reward scan for epoch ${lastCompleted} (slotIndex ${slotIndex} < ${REWARD_INFLATION_SETTLE_MIN_SLOTS}).`,
+    );
   }
 
   for (let epoch = fromEpoch; epoch <= lastCompleted; epoch += 1) {
@@ -1259,6 +1314,24 @@ async function detectRewardEvents(
         currency: vs,
       });
     }
+  }
+
+  const scannedThroughEpoch = nextRewardEpochCursor(
+    lastRewardEpoch,
+    lastCompleted,
+    pubkeys.length,
+    events.length,
+    plan.withinSettleWindow,
+  );
+
+  if (
+    events.length === 0 &&
+    plan.withinSettleWindow &&
+    scannedThroughEpoch !== lastCompleted
+  ) {
+    console.log(
+      `Deferring reward settle for epoch ${lastCompleted} (no inflation rewards yet; slotIndex ${slotIndex}).`,
+    );
   }
 
   return { events, scannedThroughEpoch };
@@ -1723,6 +1796,7 @@ export async function pollUserNotifications(
       currentEpoch,
       quoteNow.price,
       currency,
+      timing.slotIndex,
     );
 
     const events = [...rewardEvents, ...stakeEvents];
@@ -1731,7 +1805,9 @@ export async function pollUserNotifications(
       ...current,
       lastPollAt: new Date().toISOString(),
       lastError: null,
-      lastRewardEpoch: scannedThroughEpoch,
+      // null cursor = defer settle (keep prior lastRewardEpoch)
+      lastRewardEpoch:
+        scannedThroughEpoch === null ? current.lastRewardEpoch : scannedThroughEpoch,
       stakes,
     }));
 
