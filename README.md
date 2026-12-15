@@ -2,7 +2,7 @@
 
 Telegram bot that tracks **Solana native staking rewards** for one or more wallets. Built for the [Long Tail](https://superteam.fun/earn/hackathon/long-tail) hackathon (Consumer Apps track) by Coingecko API × Superteam.
 
-**Try it:** [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) (private DM) · [GitHub](https://github.com/CryptoOpti5751/sol-stake-pulse-bot)
+**Try it:** [t.me/SolStakePulseBot](https://t.me/SolStakePulseBot) (private DM) · [GitHub](https://github.com/CryptoOpti5751/sol-stake-pulse-bot) · [Demo (X)](https://x.com/CryptoOpti5751/status/2132344371735327153)
 
 Live SOL quotes from Coingecko Pro (preferred fiat/crypto, default USD), per-user wallet tracking, `/stakes` discovery, `/rewards` lifetime statements, and `/notify` alerts for epoch rewards and stake activate/deactivate.
 
