@@ -14,10 +14,10 @@ const lastCompleted = 1114;
   assert.equal(plan.withinSettleWindow, true);
 }
 
-// Already settled, still inside settle window → re-open (catch too-eager empty settle).
+// Already settled inside settle window → do NOT re-open (would spam every poll).
 {
   const plan = planRewardEpochScan(lastCompleted, lastCompleted, 10_000);
-  assert.equal(plan.fromEpoch, lastCompleted);
+  assert.equal(plan.fromEpoch, null);
   assert.equal(plan.withinSettleWindow, true);
 }
 
@@ -38,7 +38,8 @@ const lastCompleted = 1114;
   assert.equal(plan.fromEpoch, 1114);
 }
 
-// Empty fetch inside window keeps prior cursor (including null).
+// Empty fetch inside window keeps prior cursor (including null) — this is how we
+// avoid settling before inflation rewards exist, without re-sending later.
 assert.equal(nextRewardEpochCursor(1113, lastCompleted, 3, 0, true), 1113);
 assert.equal(nextRewardEpochCursor(null, lastCompleted, 3, 0, true), null);
 assert.equal(nextRewardEpochCursor(lastCompleted, lastCompleted, 3, 0, true), lastCompleted);

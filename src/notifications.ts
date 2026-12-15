@@ -1208,8 +1208,13 @@ export function detectStakeEvents(
 }
 
 /**
- * Pure settle/re-open policy for inflation reward notifications.
+ * Pure settle policy for inflation reward notifications.
  * Exported for unit tests.
+ *
+ * Important: do **not** re-scan an epoch that is already settled (`lastRewardEpoch >=
+ * lastCompleted`) during the settle window — that resends the same alert every poll.
+ * Catching a too-eager empty settle is done by **not advancing** the cursor when the
+ * fetch is empty inside the window (see `nextRewardEpochCursor`).
  */
 export function planRewardEpochScan(
   lastRewardEpoch: number | null,
@@ -1219,10 +1224,6 @@ export function planRewardEpochScan(
 ): { fromEpoch: number | null; withinSettleWindow: boolean } {
   const withinSettleWindow = slotIndex < settleMinSlots;
   if (lastRewardEpoch !== null && lastRewardEpoch >= lastCompleted) {
-    if (withinSettleWindow) {
-      // Too-eager settle (empty getInflationReward right after the flip): re-open.
-      return { fromEpoch: lastCompleted, withinSettleWindow };
-    }
     return { fromEpoch: null, withinSettleWindow };
   }
   const startEpoch =
@@ -1284,12 +1285,6 @@ async function detectRewardEvents(
 
   if (pubkeys.length === 0) {
     return { events, scannedThroughEpoch: lastCompleted };
-  }
-
-  if (lastRewardEpoch !== null && lastRewardEpoch >= lastCompleted && plan.withinSettleWindow) {
-    console.log(
-      `Re-opening reward scan for epoch ${lastCompleted} (slotIndex ${slotIndex} < ${REWARD_INFLATION_SETTLE_MIN_SLOTS}).`,
-    );
   }
 
   for (let epoch = fromEpoch; epoch <= lastCompleted; epoch += 1) {
